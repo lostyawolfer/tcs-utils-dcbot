@@ -157,33 +157,72 @@ def _get_youtube_url(text: str) -> Optional[str]:
 
 async def _check_youtube_video(video_id: str) -> str:
     url = f"https://www.youtube.com/watch?v={video_id}"
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36"
+        )
+    }
+
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            async with session.get(
+                url,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
                 text = await resp.text()
-                for p in [r'ytInitialPlayerResponse\s*=\s*({.*?});', r'window\["ytInitialPlayerResponse"\]\s*=\s*({.*?});']:
-                    m = re.search(p, text, re.DOTALL)
-                    if m:
-                        try:
-                            data = json.loads(m.group(1))
-                            break
-                        except json.JSONDecodeError:
-                            continue
-                else:
-                    data = None
+                log.info(
+                    "yt check %s: http %s, final url %s, "
+                    "response length %d",
+                    video_id,
+                    resp.status,
+                    resp.url,
+                    len(text),
+                )
+
+                data = None
+                for pattern in [
+                    r"ytInitialPlayerResponse\s*=\s*({.*?});",
+                    r'window\["ytInitialPlayerResponse"\]\s*=\s*({.*?});',
+                ]:
+                    match = re.search(pattern, text, re.DOTALL)
+                    if not match:
+                        continue
+                    try:
+                        data = json.loads(match.group(1))
+                        break
+                    except json.JSONDecodeError:
+                        continue
+
                 if not data:
-                    if "Video unavailable" in text or "This video is private" in text:
-                        return 'uploading'
-                    return 'available' if resp.status == 200 else 'uploading'
-                playability = data.get('playabilityStatus', {})
-                status = playability.get('status', 'ERROR')
-                if status == 'OK':
-                    return 'available'
-                return 'uploading'
-    except Exception as e:
-        log.debug('youtube check failed: %s', e)
-        return 'uploading'
+                    log.warning(
+                        "yt check %s: no usable player response; "
+                        "unavailable=%s, private=%s",
+                        video_id,
+                        "Video unavailable" in text,
+                        "This video is private" in text,
+                    )
+                    if (
+                        "Video unavailable" in text
+                        or "This video is private" in text
+                    ):
+                        return "uploading"
+                    return "available" if resp.status == 200 else "uploading"
+
+                playability = data.get("playabilityStatus", {})
+                status = playability.get("status", "ERROR")
+                log.info(
+                    "YouTube check %s: playability=%r, reason=%r",
+                    video_id,
+                    status,
+                    playability.get("reason"),
+                )
+                return "available" if status == "OK" else "uploading"
+
+    except Exception:
+        log.exception("yt check failed (except exception) for %s", video_id)
+        return "uploading"
 
 async def _set_tags(thread: discord.Thread, tag_ids: list[int]):
     tags = []

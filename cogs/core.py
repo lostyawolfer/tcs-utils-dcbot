@@ -16,11 +16,11 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.1.6'
+VERSION = 'v6.1.7'
 
 CHANGELOG = f"""
 ## {VERSION} changelog
-- update required icon in messages to the new one
+- added some logs for the forum thing because bot detected tcs+ progress
 """
 
 
