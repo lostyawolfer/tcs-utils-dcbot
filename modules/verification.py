@@ -109,11 +109,15 @@ def _select_emoji_for_challenge(guild: discord.Guild, name: str, points: int) ->
     m = re.match(r"<:(\w+):(\d+)>", placeholder)
     return discord.PartialEmoji(name=m.group(1), id=int(m.group(2))) if m else None
 
-def _get_challenge_roles(guild: discord.Guild):
+def _get_challenge_roles(guild: discord.Guild, user_id: int):
     official, custom, joke = [], [], []
     for role in guild.roles:
         info = parse_challenge_role(role)
         if not info:
+            continue
+        if 'Victory' in info['name']:
+            continue
+        if 'test' in info['name'].lower() and user_id != 1577806381728268348: # lostya
             continue
         if info['points'] == 0:
             if 'Legacy' in info['name']:
@@ -515,7 +519,7 @@ class ChallengeCategoryView(View):
         state['menu_page'] = 0
         state['state'] = 'choose_challenge'
         _save_state()
-        official, custom, joke = _get_challenge_roles(interaction.guild)
+        official, custom, joke = _get_challenge_roles(interaction.guild, interaction.user.id)
         roles = {'official': official, 'custom': custom, 'joke': joke}[category]
         view = ChallengeMenuView(category, roles, 0, interaction.guild)
         await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=view)
@@ -621,7 +625,7 @@ class ChallengeMenuView(View):
             if interaction.user.id != state['op_id']:
                 await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
                 return
-            official, custom, joke = _get_challenge_roles(interaction.guild)
+            official, custom, joke = _get_challenge_roles(interaction.guild, interaction.user.id)
             roles = {'official': official, 'custom': custom, 'joke': joke}[category]
             state['selected_category'] = category
             state['menu_page'] = 0
@@ -635,7 +639,7 @@ class ChallengeMenuView(View):
             if interaction.user.id != state['op_id']:
                 await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
                 return
-            official, custom, joke = _get_challenge_roles(interaction.guild)
+            official, custom, joke = _get_challenge_roles(interaction.guild, interaction.user.id)
             cat = state.get('selected_category', 'official')
             roles = {'official': official, 'custom': custom, 'joke': joke}[cat]
             new_page = state['menu_page'] + delta
@@ -716,7 +720,7 @@ class ChallengeConfirmView(View):
         if state.get('verifiers_done', 0) > 0:
             await interaction.response.send_message(VM["err_cant_change"], ephemeral=True)
             return
-        official, custom, joke = _get_challenge_roles(interaction.guild)
+        official, custom, joke = _get_challenge_roles(interaction.guild, interaction.user.id)
         cat = state.get('selected_category', 'official')
         roles = {'official': official, 'custom': custom, 'joke': joke}[cat]
         state['state'] = 'choose_challenge'
@@ -922,7 +926,7 @@ class VerificationView(View):
         if state.get('verifiers_done', 0) > 0:
             await interaction.response.send_message(VM["err_cant_change"], ephemeral=True)
             return
-        official, custom, joke = _get_challenge_roles(interaction.guild)
+        official, custom, joke = _get_challenge_roles(interaction.guild, interaction.user.id)
         cat = state.get('selected_category', 'official')
         roles = {'official': official, 'custom': custom, 'joke': joke}[cat]
         state['state'] = 'choose_challenge'

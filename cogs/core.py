@@ -16,11 +16,12 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.1.7-1'
+VERSION = 'v6.1.7-2'
 
 CHANGELOG = f"""
 ## {VERSION} changelog
-- apparently youtube's headers became too big for the npc bot so it couldnt read them. in my opinion youtube should give my bot head~~er~~
+- make test challenges only appear to owner
+- make victory badges not appear in list
 """
 
 
