@@ -16,12 +16,11 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.1.7-2'
+VERSION = 'v6.1.7-3'
 
 CHANGELOG = f"""
 ## {VERSION} changelog
-- make test challenges only appear to owner
-- make victory badges not appear in list
+- fix owner id
 """
 
 

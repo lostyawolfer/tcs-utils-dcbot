@@ -117,7 +117,7 @@ def _get_challenge_roles(guild: discord.Guild, user_id: int):
             continue
         if 'Victory' in info['name']:
             continue
-        if 'test' in info['name'].lower() and user_id != 1577806381728268348: # lostya
+        if 'test' in info['name'].lower() and user_id != 534097411048603648: # lostya
             continue
         if info['points'] == 0:
             if 'Legacy' in info['name']:
