@@ -13,6 +13,7 @@ every command.
 import json
 import logging
 import re
+from time import time
 
 import discord
 from discord import VoiceChannel
@@ -29,7 +30,11 @@ from modules.points import (
 )
 from modules.role_management import RoleSession
 
+from database.controller import Members as DBMembers
+
 log = logging.getLogger(__name__)
+
+db_members = DBMembers()
 
 
 # ── module-level helpers (called from on_socket_raw_receive) ────────────────
@@ -242,6 +247,8 @@ class ServerEventsCog(commands.Cog):
                                         '-# - please respect others and remain active! unexplained long inactivity is something very frowned upon here')
                 await general.send(f':information_source:<:join:1436503008924926052> {member.mention} ({member.display_name}) joined the server\n-# reminder to set their nickname to roblox display name', 'mod_chat')
 
+                db_members.add(member.id, int(time()), 0, int(time()))
+
                 for role in config.roles['new_people']:
                     rs.add(role)
 
@@ -322,11 +329,21 @@ class ServerEventsCog(commands.Cog):
             return
 
         if not message.guild:
-            await general.send(f'***DM FROM {message.author.mention}** ({message.author.display_name})**:***\n\n{message.content}\n\n*replies to this message are automatically forwarded to the sender*', 'mod_chat')
-            await message.channel.send('*your message has been forwarded to mod chat*')
+            await general.send(f'## :speech_balloon: dm from {message.author.mention}\n-# ({message.author.display_name})\n-# *the sender will see replies to this message*\n\n-# ---------------------\n\n{message.content}', 'mod_chat')
+            await message.channel.send('-# *your message has been forwarded to mod chat*')
+            return
 
         if message.guild.id == TARGET_GUILD:
-            activity.update_cache(message.author.id)
+            db_members.add_message(message.author.id)
+
+            if message.channel == self.bot.get_channel(config.channels['mod_chat']) and message.reference and isinstance(message.reference.resolved, discord.Message):
+                pattern = r'^\#\# dm from <@!?(\d+)>'
+                match = re.match(pattern, message.reference.resolved.content)
+                if match:
+                    member_id = int(match.group(1)[2:][:-1])
+                    member = self.bot.get_user(member_id)
+                    await member.send(f'## :star: a mod responded\n\n-# ---------------------\n\n{message.content}')
+                    await message.channel.send(f'-# *your message has been forwarded to {member.mention}*', allowed_mentions=discord.AllowedMentions.none())
 
             if message.channel.id == config.channels['suggestions'] and not isinstance(message.channel, discord.Thread):
                 try:
@@ -340,15 +357,6 @@ class ServerEventsCog(commands.Cog):
                     'link: **https://www.roblox.com/share?code=1141897d2bd9a14e955091d8a4061ee5&type=Server**',
                     suppress_embeds=True)
 
-            if message.channel == self.bot.get_channel(config.channels['mod_chat']) and message.reference and isinstance(message.reference.resolved, discord.Message):
-                pattern = r'<@.+>'
-                match = re.match(pattern, message.reference.resolved.content)
-                if match:
-                    member_id = int(match.group(1)[2:][:-1])
-                    member = self.bot.get_user(member_id)
-                    await member.send(f'***a mod responded:***\n\n{message.content}')
-                    await message.channel.send(f'*your message has been forwarded to {member.mention}*')
-
             if 'one more' in message.content.lower():
                 await message.channel.send(
                     'https://cdn.discordapp.com/attachments/1426972811293098014/1438983499804708915/image.png?ex=6941bbd1&is=69406a51&hm=eb4a1cd864b53f8c9865afd49aec5dd6a54fed7c327bd262df17b69589bef0bb&'
@@ -357,8 +365,11 @@ class ServerEventsCog(commands.Cog):
             if 'npc' == message.content.lower():
                 await message.reply('yep thats me', allowed_mentions=discord.AllowedMentions.none())
 
-            if 'bot' == message.content.lower():
-                await message.reply('online :white_check_mark:', allowed_mentions=discord.AllowedMentions.none())
+            # if 'bot' == message.content.lower():
+            #     await message.reply('online :white_check_mark:', allowed_mentions=discord.AllowedMentions.none())
+
+            if '6' in message.content.lower() and '7' in message.content.lower():
+                await message.reply('<@936102010158194699>', allowed_mentions=discord.AllowedMentions(replied_user=False))
 
             if not self.bot.pings:
                 if isinstance(message.author, discord.Member):

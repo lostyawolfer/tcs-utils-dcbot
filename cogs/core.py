@@ -16,11 +16,35 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.1.6'
+VERSION = 'v6.2.0'
 
 CHANGELOG = f"""
-## {VERSION} changelog
-- update required icon in messages to the new one
+# ROAD TO TCS+ - part 1
+-# {VERSION}
+- created a simple database, with two tables
+  - members
+     - users' first join date
+        - this results in easier checking for people being newbies
+     - users' last message timestamps
+        - this results in absurdly easier inactivity tracking
+     - users' total message counts
+        - a leveling system based on that
+        - the total message count and levels are now displayed alongside completed challenges in .stats
+        - it's retroactive, the bot will check the entire server the first time it goes live
+  - warns
+     - users' warns along with their reasons, timestamps, action message links, and the action authors
+        - reasons, timestamps, links to the action and action authors now appear in .warns
+        - this is also supposed to be retroactive (while crawling through all messages everywhere it will find the warns)
+        - the warn roles are now unused in the code and are instead cosmetic representations
+- verifiers are now promoted and demoted visibly (like mods and leaders)
+- promotions and demotions were added as messages in <#1434248797369663518>
+- the messages in the verification forum were slightly redesigned
+- the .stats message was redesigned, and now has different behaviors depending on if it's used in <#1469739486710599832> or elsewhere
+- <#1575295998467514429> is now handled automatically, and every single <#1455010906818871459> change is broadcasted into there in diffs, no matter how small of a change
+- all moderators now have a special command that allows them to disallow pinging them using discord automod
+  - members who actually ping someone who isn't allowed to ping will now get clear indication in the chat 
+- modmail's mod replies *should* be fixed
+- added... uh... if you uh... say 67... nixi gets pinged now. have fun
 """
 
 
