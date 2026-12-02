@@ -16,11 +16,11 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.1.7'
+VERSION = 'v6.1.7-1'
 
 CHANGELOG = f"""
 ## {VERSION} changelog
-- added some logs for the forum thing because bot detected tcs+ progress
+- apparently youtube's headers became too big for the npc bot so it couldnt read them. in my opinion youtube should give my bot head~~er~~
 """
 
 

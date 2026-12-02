@@ -165,7 +165,7 @@ async def _check_youtube_video(video_id: str) -> str:
     }
 
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(max_line_size=32768, max_field_size=32768) as session:
             async with session.get(
                 url,
                 headers=headers,
