@@ -21,9 +21,6 @@ async def build_member_db(bot: DiscordBot, guild: DiscordGuild) -> None:
                             user_id = int(match.group())
                             reason = msg.content[match.end():].strip()
                             db_members.warn(user_id, msg.author.id, reason, ts, cur=cur)
-                        elif msg.content.startswith('.clear_warns'):
-                            user_id = int(re.findall(r'\d{17,19}', msg.content)[0])
-                            db_members.clear_warns(user_id, cur=cur)
 
                 elif msg.author == bot.user:
                     if '<:join:1436503008924926052>' in msg.content:
