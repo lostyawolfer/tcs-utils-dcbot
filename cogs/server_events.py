@@ -170,9 +170,15 @@ class ServerEventsCog(commands.Cog):
                     if role.id == config.roles['mod']:
                         await general.send(config.message('promotion', mention=after.mention))
                         await general.send(config.message('promotion_welcome', mention=after.mention), 'mod_chat')
+                        await general.send(config.message('promotion', mention=after.mention), 'announcements')
                     elif role.id == config.roles['leader']:
                         await general.send(config.message('new_leader', mention=after.mention))
                         await general.send(config.message('new_leader', mention=after.mention), 'leader_chat')
+                        await general.send(config.message('new_leader', mention=after.mention), 'announcements')
+                    elif role.id == config.roles['verifier']:
+                        await general.send(config.message('new_verifier', mention=after.mention))
+                        await general.send(config.message('new_verifier', mention=after.mention), 'verifier_chat')
+                        await general.send(config.message('new_verifier', mention=after.mention), 'announcements')
                     elif role.id == config.roles['inactive']:
                         if after.id in activity.bot_inactive_pending:
                             activity.bot_inactive_pending.discard(after.id)
@@ -188,9 +194,15 @@ class ServerEventsCog(commands.Cog):
                     if role.id == config.roles['mod']:
                         await general.send(config.message('demotion', mention=after.mention))
                         await general.send(config.message('demotion_goodbye', mention=after.mention), 'mod_chat')
+                        await general.send(config.message('demotion', mention=after.mention), 'announcements')
                     elif role.id == config.roles['leader']:
                         await general.send(config.message('leader_removed', mention=after.mention))
                         await general.send(config.message('leader_removed', mention=after.mention), 'leader_chat')
+                        await general.send(config.message('leader_removed', mention=after.mention), 'announcements')
+                    elif role.id == config.roles['verifier']:
+                        await general.send(config.message('verifier_removed', mention=after.mention))
+                        await general.send(config.message('verifier_removed', mention=after.mention), 'verifier_chat')
+                        await general.send(config.message('verifier_removed', mention=after.mention), 'announcements')
                     elif role.id == config.roles['newbie']:
                         await general.send(config.message('newbie', mention=after.mention))
                     elif role.id == config.roles['inactive']:

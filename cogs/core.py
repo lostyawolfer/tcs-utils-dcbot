@@ -23,13 +23,11 @@ CHANGELOG = f"""
 -# {VERSION}
 - created a simple database, with two tables
   - members
-     - users' first join date
+     - users' first join dates
         - this results in easier checking for people being newbies
-     - users' last message timestamps
+     - users' messages timestamps saved
         - this results in absurdly easier inactivity tracking
-     - users' total message counts
-        - a leveling system based on that
-        - the total message count and levels are now displayed alongside completed challenges in .stats
+        - this also lets people see total message counts of each person
         - it's retroactive, the bot will check the entire server the first time it goes live
   - warns
      - users' warns along with their reasons, timestamps, action message links, and the action authors
@@ -38,12 +36,12 @@ CHANGELOG = f"""
         - the warn roles are now unused in the code and are instead cosmetic representations
 - verifiers are now promoted and demoted visibly (like mods and leaders)
 - promotions and demotions were added as messages in <#1434248797369663518>
-- the messages in the verification forum were slightly redesigned
-- the .stats message was redesigned, and now has different behaviors depending on if it's used in <#1469739486710599832> or elsewhere
+- the .stats message was redesigned, and added .profile alias to it
 - <#1575295998467514429> is now handled automatically, and every single <#1455010906818871459> change is broadcasted into there in diffs, no matter how small of a change
 - all moderators now have a special command that allows them to disallow pinging them using discord automod
-  - members who actually ping someone who isn't allowed to ping will now get clear indication in the chat 
+  - members who actually ping someone who isn't allowed to be pinged will now get clear indication in the chat
 - modmail's mod replies *should* be fixed
+- the bot now from time to time checks to make sure there's a reaction to click in <#1434653852367585300>
 - added... uh... if you uh... say 67... nixi gets pinged now. have fun
 """
 

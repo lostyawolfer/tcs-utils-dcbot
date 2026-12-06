@@ -60,13 +60,8 @@ _messages = {
     "leave_vc_2": [f"{emoji['leave_vc']} **{{member}}** left the second voice channel {{count}}"],
     "join_vc_3": [f"{emoji['join_vc_3']} **{{member}}** joined the third voice channel {{count}}"],
     "leave_vc_3": [f"{emoji['leave_vc']} **{{member}}** left the third voice channel {{count}}"],
-
-    "join_vc_force": [f"{emoji['join_vc']} fixed **{{member}}**'s vc roles: joined the first voice channel {{count}}"],
-    "leave_vc_force": [f"{emoji['leave_vc']} fixed **{{member}}**'s vc roles: left the first voice channel {{count}}"],
-    "join_vc_2_force": [f"{emoji['join_vc_2']} fixed **{{member}}**'s vc roles: joined the second voice channel {{count}}"],
-    "leave_vc_2_force": [f"{emoji['leave_vc']} fixed **{{member}}**'s vc roles: left the second voice channel {{count}}"],
-    "join_vc_3_force": [f"{emoji['join_vc_3']} fixed **{{member}}**'s vc roles: joined the third voice channel {{count}}"],
-    "leave_vc_3_force": [f"{emoji['leave_vc']} fixed **{{member}}**'s vc roles: left the third voice channel {{count}}"],
+    "join_vc_mod": [f"{emoji['join_vc_mod']} **{{member}}** joined the mod vc {{count}}"],
+    "leave_vc_mod": [f"{emoji['leave_vc']} **{{member}}** left the mod vc {{count}}"],
 
     "edit_vc": [f"{emoji['edit_g']} **{{member}}** set the first voice channel's status to **{{status}}**"],
     "edit_vc_no_status": [f"{emoji['edit_g']} **{{member}}** changed the first voice channel's status"],
@@ -83,24 +78,38 @@ _messages = {
     "speaker_stage": [f"{emoji['stage_speaker']} **{{member}}** is now speaking on the stage"],
     "listener_stage": [f"{emoji['stage_listener']} **{{member}}** is now listening on the stage"],
 
+
     "promotion": [
-        f"{emoji['promotion']} {{mention}} is now a moderator!"
+        f"{emoji['mod_promotion']} {{mention}} was promoted to moderator"
     ],
     "demotion": [
-        f"{emoji['demotion']} {{mention}} was demoted..."
+        f"{emoji['mod_demotion']} {{mention}} was demoted"
     ],
-    "new_leader": [
-        f"{emoji['promotion']} {{mention}} is now a leader!"
-    ],
-    "leader_removed": [
-        f"{emoji['demotion']} {{mention}} is no longer a leader..."
-    ],
+
     "promotion_welcome": [
-        f"{emoji['promotion']} welcome, {{mention}}. hope this chat is cozy!"
+        f"{emoji['mod_promotion']} welcome, {{mention}}"
     ],
     "demotion_goodbye": [
-        f"{emoji['demotion']} {{mention}} wasn't worthy of being a mod, it seems. well, off you go"
+        f"{emoji['mod_demotion']} off you go, {{mention}}"
     ],
+
+
+    "new_leader": [
+        f"{emoji['leader_promotion']} {{mention}} is now a leader"
+    ],
+    "leader_removed": [
+        f"{emoji['leader_demotion']} {{mention}} is no longer a leader"
+    ],
+
+    "new_verifier": [
+        f"{emoji['verifier_promotion']} {{mention}} is now a verifier"
+    ],
+    "verifier_removed": [
+        f"{emoji['verifier_demotion']} {{mention}} is no longer a verifier"
+    ],
+
+
+
     "name_change": [
         f"{emoji['edit']} {{mention}}'s name was changed from **{{old_name}}** to **{{new_name}}**"
     ],
