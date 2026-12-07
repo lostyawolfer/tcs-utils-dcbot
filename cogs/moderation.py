@@ -148,10 +148,10 @@ class ModerationCog(commands.Cog):
             return await ctx.send("you didnt specify who to warn")
         return await moderation.warn(ctx, member, reason)
 
+
     @commands.command()
     @general.try_bot_perms
     @general.has_perms('moderate_members')
-    @general.can_moderate_member
     async def unwarn(self, ctx, member: discord.Member = None, warn_id: int = None):
         if member is None:
             return await ctx.send("you didnt specify who to warn")
@@ -215,7 +215,6 @@ class ModerationCog(commands.Cog):
     @commands.command()
     @general.try_bot_perms
     @general.has_perms("moderate_members")
-    @general.can_moderate_member
     async def clear_warns(self, ctx, member: discord.Member = None):
         moderation.DBWarns.clear_warns(member.id)
         await moderation.sync_warn_roles(member)

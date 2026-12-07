@@ -194,7 +194,7 @@ def can_moderate_member(func):
 
         if not member:
             #await ctx.send(config.message("bot_doesnt_have_perms"))
-            return await ctx.send(f'u didnt specify who to kick bro')
+            return await ctx.send(f'u didnt specify who to do the thing to')
         if member == ctx.author:
             return await ctx.send(config.message("nuh_uh"))
         if member == ctx.guild.me:
