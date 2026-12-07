@@ -2,8 +2,9 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from time import time
+from pathlib import Path
 
-DB_PATH = os.path.join("database", "tcs.db")
+DB_PATH = Path("database") / "tcs.db"
 
 @contextmanager
 def db_cursor():
