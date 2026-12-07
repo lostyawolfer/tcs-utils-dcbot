@@ -381,8 +381,8 @@ class ServerEventsCog(commands.Cog):
             # if 'bot' == message.content.lower():
             #     await message.reply('online :white_check_mark:', allowed_mentions=discord.AllowedMentions.none())
 
-            if '6' in message.content.lower() and '7' in message.content.lower():
-                await message.reply('<@936102010158194699>', allowed_mentions=discord.AllowedMentions(replied_user=False))
+            # if '6' in message.content.lower() and '7' in message.content.lower():
+            #     await message.reply('<@936102010158194699>', allowed_mentions=discord.AllowedMentions(replied_user=False))
 
             if not self.bot.pings:
                 if isinstance(message.author, discord.Member):

@@ -141,6 +141,14 @@ class ModerationCog(commands.Cog):
 
     @commands.command()
     @general.try_bot_perms
+    async def warn(self, ctx, member: discord.Member = None, reason: str = None):
+        if member is None:
+            return await ctx.send("you didnt specify who to warn")
+        return await moderation.warn(ctx, member, reason)
+
+
+    @commands.command()
+    @general.try_bot_perms
     async def warns(self, ctx, member: discord.Member = None):
         if member is None:
             return await ctx.send("you didnt specify whose warns to see")

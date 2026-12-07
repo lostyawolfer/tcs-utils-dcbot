@@ -54,6 +54,28 @@ def format_number(number: int) -> str:
     return f"{number:,}".replace(",", " ")
 
 
+def format_badge_strip(guild: discord.Guild, challenges: list[dict]) -> str:
+    emojis = [
+        get_challenge_emoji(
+            guild,
+            challenge["name"],
+            challenge["points"],
+        )
+        for challenge in challenges
+    ]
+
+    if len(emojis) > 25:
+        hidden_count = len(emojis) - 25
+        emojis = (emojis[:13] + [f"(...{hidden_count} more...)"] + emojis[-12:])
+
+    lines = []
+    for start in range(0, len(emojis), 9):
+        line_number = start // 9 + 1
+        indent = "   " if line_number % 2 == 0 else ""
+        lines.append(indent + " ".join(emojis[start : start + 9]))
+
+    return "\n".join(lines)
+
 async def stat_checker(ctx, member: discord.Member = None):
     if not member:
         member = ctx.author
@@ -75,41 +97,23 @@ async def stat_checker(ctx, member: discord.Member = None):
             #     position_info += f" (tied with {', '.join(tied_members)})"
             break
 
-    badge_strip = "".join(
-        get_challenge_emoji(
-            member.guild,
-            challenge["name"],
-            challenge["points"],
-        )
-        for challenge in challenges
-    )
+    badge_strip = format_badge_strip(member.guild, challenges)
 
     title = f"# {member.mention}'s profile"
     if worn_challenge:
-        title += (
-            " "
-            + get_challenge_emoji(
-                member.guild,
-                worn_challenge["name"],
-                worn_challenge["points"],
-            )
-        )
+        title += (" " + get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"]))
 
     response_lines = [
         title,
         badge_strip or "*no badges yet*",
         f"total life savings: **`{total_points} pts`**",
         f"leaderboard position: {position_info}",
-        "## __top-3 hardest__",
+        "## __top-3 hardest__"
     ]
 
     if challenges:
         for index, challenge in enumerate(challenges[:3], start=1):
-            emoji = get_challenge_emoji(
-                member.guild,
-                challenge["name"],
-                challenge["points"],
-            )
+            emoji = get_challenge_emoji(member.guild, challenge["name"], challenge["points"])
             worn_marker = " *(worn)*" if challenge is worn_challenge else ""
             response_lines.append(
                 f"{index}. {emoji} **{challenge['name']}**  "
@@ -119,11 +123,7 @@ async def stat_checker(ctx, member: discord.Member = None):
         response_lines.append("*none*")
 
     if worn_challenge and worn_challenge not in challenges[:3]:
-        worn_emoji = get_challenge_emoji(
-            member.guild,
-            worn_challenge["name"],
-            worn_challenge["points"],
-        )
+        worn_emoji = get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"])
         response_lines.append(
             f"-# worn badge: {worn_emoji} **{worn_challenge['name']}**  "
             f"*`{worn_challenge['points']} pts`*"
