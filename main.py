@@ -15,14 +15,12 @@ import modules.verification  # noqa: F401 -- side-effect: registers @bot.listen 
 from pathlib import Path
 from modules import config, logging_config
 from modules.bot_init import bot
-from database.controller import create_db
+from database.controller import create_db, DB_PATH
 from modules.config.ids import channels
 from scripts.build_member_db import build_member_db
 
 logging_config.setup()
 bot.pings = True
-
-DB_PATH = Path(__file__).resolve().with_name("tcs.db")
 
 EXTENSIONS: list[str] = [
     'cogs.core',
