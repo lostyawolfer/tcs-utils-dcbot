@@ -22,11 +22,10 @@ class ActivityCog(commands.Cog):
         if not config.check_guild(member.guild.id) or member.bot:
             return
 
-        activity.update_cache(member.id)
-
         vc1 = member.guild.get_channel(config.channels['vc'])
         vc2 = member.guild.get_channel(config.channels['vc2'])
         vc3 = member.guild.get_channel(config.channels['vc3'])
+        mod_vc = member.guild.get_channel(config.channels['mod_vc'])
 
         channel_info = {
             vc1: {
@@ -50,6 +49,7 @@ class ActivityCog(commands.Cog):
         }
 
         messages = []
+        mod_messages = []
 
         async with RoleSession(member) as rs:
             # leaving
@@ -92,13 +92,20 @@ class ActivityCog(commands.Cog):
                 if before.suppress and not after.suppress: messages.append(config.message('speaker_stage', member=member.mention))
                 elif not before.suppress and after.suppress: messages.append(config.message('listener_stage', member=member.mention))
 
+            # mod vc
+            if mod_vc is not None and before.channel != after.channel:
+                if before.channel == mod_vc:
+                    mod_messages.append(config.message('leave_vc_mod', member=member.mention, count=general.emojify(str(len(before.channel.members)), 'y')))
+                if after.channel == mod_vc:
+                    mod_messages.append(config.message('join_vc_mod', member=member.mention, count=general.emojify(str(len(before.channel.members)), 'y')))
+
         if messages:
-            await member.guild.get_channel(
-                config.channels['chat']
-            ).send(
-                '\n'.join(messages),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
+            await member.guild.get_channel(config.channels['chat']).send('\n'.join(messages),
+                allowed_mentions=discord.AllowedMentions.none())
+
+        if mod_messages:
+            await member.guild.get_channel(config.channels['mod_chat']).send('\n'.join(mod_messages),
+                allowed_mentions=discord.AllowedMentions.none())
 
         await general.update_status()
 

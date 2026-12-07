@@ -1,3 +1,4 @@
+import asyncio
 import difflib
 import discord
 from discord.ext import commands
@@ -7,11 +8,40 @@ class ChallengeRulesDiff(commands.Cog):
     def __init__(self, bot):
         self.bot: commands.Bot = bot
         self.messages = {}
+        self._history_loaded = False
+        self._history_lock = asyncio.Lock()
 
-    async def load(self):
-        channel = self.bot.get_channel(channels['challenge_rules'])
-        async for message in channel.history(limit=None, oldest_first=True):
-            self.messages[message.id] = message.content
+
+    async def load_history(self) -> None:
+        if self._history_loaded:
+            return
+
+        async with self._history_lock:
+            if self._history_loaded:
+                return
+
+            channel = self.bot.get_channel(channels["challenge_rules"])
+            if channel is None:
+                channel = await self.bot.fetch_channel(
+                    channels["challenge_rules"]
+                )
+
+            if not isinstance(channel, discord.TextChannel):
+                raise TypeError("challenge_rules is not a text channel")
+
+            messages: dict[int, str] = {} # build separately so a failed load does not destroy a good cache
+            async for message in channel.history(
+                    limit=None,
+                    oldest_first=True,
+            ):
+                messages[message.id] = message.content
+
+            self.messages = messages
+            self._history_loaded = True
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        await self.load_history()
 
     @staticmethod
     def parse_sections(content: str):
@@ -37,20 +67,28 @@ class ChallengeRulesDiff(commands.Cog):
 
     @staticmethod
     def format_messages(header, diff):
-        opening = f'## {header}\n```diff\n'
-        closing = '\n```'
-        available_space = 2000-len(opening)-len(closing)
-        remaining = diff.replace('```', '``\u200b`') # zero-width space to not close diff block
+        opening = f"{header}\n```diff\n"
+        closing = "\n```"
+        available_space = 2000 - len(opening) - len(closing)
+        remaining = diff.replace("```", "``\u200b`") # zero-width space to not close block
         chunks = []
 
-        while remaining: # split into multiple messages if diff too long
-            split_at = remaining.rfind('\n', 0, available_space)
-            if split_at < available_space//2: split_at = available_space
-            chunks.append(remaining)
-            if remaining.startswith('\n'):
-                remaining = remaining[1:]
+        while remaining:
+            if len(remaining) <= available_space:
+                chunks.append(remaining)
+                break
 
-        return [f'{opening}{chunk}{closing}' for chunk in chunks]
+            split_at = remaining.rfind("\n", 0, available_space + 1)
+
+            if split_at < available_space // 2:
+                split_at = available_space
+                chunks.append(remaining[:split_at])
+                remaining = remaining[split_at:]
+            else:
+                chunks.append(remaining[:split_at])
+                remaining = remaining[split_at + 1:]
+
+        return [f"{opening}{chunk}{closing}" for chunk in chunks]
 
     @commands.Cog.listener()
     async def on_message(self, message):

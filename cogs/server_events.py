@@ -516,9 +516,10 @@ class ServerEventsCog(commands.Cog):
     @commands.Cog.listener()
     async def on_audit_log_entry_create(self, entry: discord.AuditLogEntry):
         if entry.action.value == 192:
-            vc: VoiceChannel = self.bot.get_channel(config.channels['vc'])
+            vc = self.bot.get_channel(config.channels['vc'])
             vc2 = self.bot.get_channel(config.channels['vc2'])
             vc3 = self.bot.get_channel(config.channels['vc3'])
+            mod_vc = self.bot.get_channel(config.channels['mod_vc'])
 
             new_status = None
 
@@ -538,6 +539,11 @@ class ServerEventsCog(commands.Cog):
                     await general.send(config.message('edit_vc_3', member=entry.user.mention, status=new_status), pings=discord.AllowedMentions.none())
                 else:
                     await general.send(config.message('edit_vc_3_no_status', member=entry.user.mention), pings=discord.AllowedMentions.none())
+            elif self.bot.get_channel(entry._target_id) == mod_vc:
+                if new_status:
+                    await general.send(config.message('edit_vc_mod', member=entry.user.mention, status=new_status), 'mod_chat', pings=discord.AllowedMentions.none())
+                else:
+                    await general.send(config.message('edit_vc_mod_no_status', member=entry.user.mention), 'mod_chat', pings=discord.AllowedMentions.none())
 
         elif entry.action.value == 193:
             if entry._target_id == config.channels['vc']:
@@ -546,6 +552,8 @@ class ServerEventsCog(commands.Cog):
                 await general.send(config.message('edit_vc_2_clear', member=entry.user.mention), pings=discord.AllowedMentions.none())
             elif entry._target_id == config.channels['vc3']:
                 await general.send(config.message('edit_vc_3_clear', member=entry.user.mention), pings=discord.AllowedMentions.none())
+            elif entry._target_id == config.channels['mod_vc']:
+                await general.send(config.message('edit_vc_mod_clear', member=entry.user.mention), 'mod_chat', pings=discord.AllowedMentions.none())
 
 
 async def setup(bot: commands.Bot):

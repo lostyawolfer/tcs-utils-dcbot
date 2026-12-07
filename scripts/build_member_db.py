@@ -1,10 +1,10 @@
 import re
-from discord.ext.commands import Bot as DiscordBot
+from discord import Client as DiscordClient
 from discord import Guild as DiscordGuild
 from database.controller import Members, db_cursor
 db_members = Members()
 
-async def build_member_db(bot: DiscordBot, guild: DiscordGuild) -> None:
+async def build_member_db(bot: DiscordClient, guild: DiscordGuild) -> None:
     with db_cursor() as cur:
         main_channel = guild.get_channel(1426972811293098014)
         channels = [main_channel] + [

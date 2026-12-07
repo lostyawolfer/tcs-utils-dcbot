@@ -52,26 +52,43 @@ _messages = {
     "unavailable": [f"{emoji['unavailable']} **{{name}}** is no longer available {{available_count}}"],
     "unavailable_ping": [f"{emoji['unavailable']} **{{name}}** is no longer available {{available_count}} *(we still have 8 tho)*"],
     "unavailable_auto": [f"{emoji['unavailable']} **{{name}}** was marked unavailable by mods {{available_count}}"],
-    "unavailable_auto_bot": [f"{emoji['unavailable']} **{{name}}** was marked unavailable automatically (no activity in past 1.5 hrs) {{available_count}}"],
+    "unavailable_auto_bot": [f"{emoji['unavailable']} **{{name}}** was marked unavailable (no activity in past 1.5 hrs) {{available_count}}"],
+
+    "inactive": [f"{emoji['inactive']} {{mention}} didn't send a single message in chat in the past 6 days so marked inactive automatically"],
+    "inactive_mods": [f"{emoji['inactive']} mods marked {{mention}} inactive"],
+    "inactive_revoke": [f"{emoji['inactive_revoke']} {{mention}} is no longer considered inactive!"],
+    "explained_inactive": [f"{emoji['explained_inactive']} {{mention}}'s inactivity was excused"],
+
 
     "join_vc": [f"{emoji['join_vc']} **{{member}}** joined the first voice channel {{count}}"],
     "leave_vc": [f"{emoji['leave_vc']} **{{member}}** left the first voice channel {{count}}"],
+
     "join_vc_2": [f"{emoji['join_vc_2']} **{{member}}** joined the second voice channel {{count}}"],
     "leave_vc_2": [f"{emoji['leave_vc']} **{{member}}** left the second voice channel {{count}}"],
+
     "join_vc_3": [f"{emoji['join_vc_3']} **{{member}}** joined the third voice channel {{count}}"],
     "leave_vc_3": [f"{emoji['leave_vc']} **{{member}}** left the third voice channel {{count}}"],
+
     "join_vc_mod": [f"{emoji['join_vc_mod']} **{{member}}** joined the mod vc {{count}}"],
     "leave_vc_mod": [f"{emoji['leave_vc']} **{{member}}** left the mod vc {{count}}"],
+
 
     "edit_vc": [f"{emoji['edit_g']} **{{member}}** set the first voice channel's status to **{{status}}**"],
     "edit_vc_no_status": [f"{emoji['edit_g']} **{{member}}** changed the first voice channel's status"],
     "edit_vc_clear": [f"{emoji['edit_g']} **{{member}}** cleared the first voice channel's status"],
+
     "edit_vc_2": [f"{emoji['edit_p']} **{{member}}** set the second voice channel's status to **{{status}}**"],
     "edit_vc_2_no_status": [f"{emoji['edit_p']} **{{member}}** changed the second voice channel's status"],
     "edit_vc_2_clear": [f"{emoji['edit_p']} **{{member}}** cleared the second voice channel's status"],
+
     "edit_vc_3": [f"{emoji['edit_r']} **{{member}}** set the third voice channel's status to **{{status}}**"],
     "edit_vc_3_no_status": [f"{emoji['edit_r']} **{{member}}** changed the third voice channel's status"],
     "edit_vc_3_clear": [f"{emoji['edit_r']} **{{member}}** cleared the third voice channel's status"],
+
+    "edit_vc_mod": [f"{emoji['edit_y']} **{{member}}** set the mod vc's status to **{{status}}**"],
+    "edit_vc_mod_no_status": [f"{emoji['edit_y']} **{{member}}** changed the mod vc's status"],
+    "edit_vc_mod_clear": [f"{emoji['edit_y']} **{{member}}** cleared the mod vc's status"],
+
 
     "join_stage": [f"{emoji['stage_join']} **{{member}}** joined the stage"],
     "leave_stage": [f"{emoji['stage_leave']} **{{member}}** left the stage"],
@@ -79,73 +96,27 @@ _messages = {
     "listener_stage": [f"{emoji['stage_listener']} **{{member}}** is now listening on the stage"],
 
 
-    "promotion": [
-        f"{emoji['mod_promotion']} {{mention}} was promoted to moderator"
-    ],
-    "demotion": [
-        f"{emoji['mod_demotion']} {{mention}} was demoted"
-    ],
+    "promotion": [f"{emoji['mod_promotion']} {{mention}} was promoted to moderator"],
+    "demotion": [f"{emoji['mod_demotion']} {{mention}} was demoted"],
 
-    "promotion_welcome": [
-        f"{emoji['mod_promotion']} welcome, {{mention}}"
-    ],
-    "demotion_goodbye": [
-        f"{emoji['mod_demotion']} off you go, {{mention}}"
-    ],
+    "promotion_welcome": [f"{emoji['mod_promotion']} welcome, {{mention}}"],
+    "demotion_goodbye": [f"{emoji['mod_demotion']} off you go, {{mention}}"],
+
+    "new_leader": [f"{emoji['leader_promotion']} {{mention}} is now a leader"],
+    "leader_removed": [f"{emoji['leader_demotion']} {{mention}} is no longer a leader"],
+
+    "new_verifier": [f"{emoji['verifier_promotion']} {{mention}} is now a verifier"],
+    "verifier_removed": [f"{emoji['verifier_demotion']} {{mention}} is no longer a verifier"],
 
 
-    "new_leader": [
-        f"{emoji['leader_promotion']} {{mention}} is now a leader"
-    ],
-    "leader_removed": [
-        f"{emoji['leader_demotion']} {{mention}} is no longer a leader"
-    ],
-
-    "new_verifier": [
-        f"{emoji['verifier_promotion']} {{mention}} is now a verifier"
-    ],
-    "verifier_removed": [
-        f"{emoji['verifier_demotion']} {{mention}} is no longer a verifier"
-    ],
-
-
-
-    "name_change": [
-        f"{emoji['edit']} {{mention}}'s name was changed from **{{old_name}}** to **{{new_name}}**"
-    ],
-    "birthday": [
-        f"{emoji['birthday']} happy birthday, {{mention}}!!"
-    ],
-    "newbie": [
-        f"{emoji['newbie']} {{mention}} is not a newbie anymore!! please applaud!!"
-    ],
-    "inactive": [
-        f"{emoji['inactive']} {{mention}} didn't send a single message in chat in the past 6 days so marked inactive automatically"
-    ],
-    "inactive_mods": [
-        f"{emoji['inactive']} mods marked {{mention}} inactive"
-    ],
-    "inactive_revoke": [
-        f"{emoji['inactive_revoke']} {{mention}} is no longer considered inactive!"
-    ],
-    "explained_inactive": [
-        f"{emoji['explained_inactive']} {{mention}}'s inactivity was excused"
-    ],
-    "nuh_uh": [
-        "https://cdn.discordapp.com/attachments/715528165132599337/1442162843452440777/nuh-uh-3d-thumbnail-url-7g84og.png?ex=69246e4f&is=69231ccf&hm=b1bf1bb44ee89017d8404d35a1b0812eef3c6dc29a870ef3a8fefaa96fc7353e&",
-    ],
-    "bot_doesnt_have_perms": [
-        "https://cdn.discordapp.com/attachments/715528165132599337/1442288380766457977/artworks-000519533403-ovb003-t1080x1080.png?ex=6924e33a&is=692391ba&hm=1ce891ca81be59241658390d96198e442226d78d4b4c7e708a28f5355f6ac5bb&"
-    ],
-    "wip": [
-        "https://media.discordapp.net/attachments/715528165132599337/1450116115190513795/pug-dog-constructor-safety-helmet-yellow-black-work-progress-sign-wooden-pole-isolated-white-background-92995840.png?ex=69415d5f&is=69400bdf&hm=95a383c0b59ff99f483df65c5ab5d0b44e8628c786b847e75246b557447eb0fb&=&format=webp&quality=lossless"
-    ],
-    "channel_lock": [
-        "🔒 channel was locked"
-    ],
-    "channel_unlock": [
-        "🔓 channel was unlocked"
-    ],
+    "name_change": [f"{emoji['edit']} {{mention}}'s name was changed from **{{old_name}}** to **{{new_name}}**"],
+    "birthday": [f"{emoji['birthday']} happy birthday, {{mention}}!!"],
+    "newbie": [f"{emoji['newbie']} {{mention}} is not a newbie anymore!! please applaud!!"],
+    "nuh_uh": ["https://cdn.discordapp.com/attachments/715528165132599337/1442162843452440777/nuh-uh-3d-thumbnail-url-7g84og.png?ex=69246e4f&is=69231ccf&hm=b1bf1bb44ee89017d8404d35a1b0812eef3c6dc29a870ef3a8fefaa96fc7353e&",],
+    "bot_doesnt_have_perms": ["https://cdn.discordapp.com/attachments/715528165132599337/1442288380766457977/artworks-000519533403-ovb003-t1080x1080.png?ex=6924e33a&is=692391ba&hm=1ce891ca81be59241658390d96198e442226d78d4b4c7e708a28f5355f6ac5bb&"],
+    "wip": ["https://media.discordapp.net/attachments/715528165132599337/1450116115190513795/pug-dog-constructor-safety-helmet-yellow-black-work-progress-sign-wooden-pole-isolated-white-background-92995840.png?ex=69415d5f&is=69400bdf&hm=95a383c0b59ff99f483df65c5ab5d0b44e8628c786b847e75246b557447eb0fb&=&format=webp&quality=lossless"],
+    "channel_lock": ["🔒 channel was locked"],
+    "channel_unlock": ["🔓 channel was unlocked"],
     "rp_kill": [f"{emoji['knife']} {{author}} brutally murdered {{target}}"],
     "rp_hug": [f"{emoji['hug']} {{author}} hugged {{target}}"],
     "rp_kiss": [f"{emoji['kiss']} {{author}} kissed {{target}}"],

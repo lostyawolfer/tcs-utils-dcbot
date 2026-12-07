@@ -238,16 +238,14 @@ async def run_activity_checks() -> None:
                     m,
                 )
                 await general.send(
-                    config.message(
-                        'unavailable_auto_bot',
-                        name=m.mention,
-                        available_count=emojify(str(await count_available(guild)), 'b'),
-                    ),
-                    pings=discord.AllowedMentions.none(),
-                )
+                    config.message('unavailable_auto_bot', name=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
+                                   pings=discord.AllowedMentions.none())
 
             if needs_inactive:
                 bot_inactive_pending.add(m.id)
+                await general.send(
+                    config.message('unavailable_auto_bot', name=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
+                                   pings=discord.AllowedMentions.none())
                 rs.add('inactive')
                 rs.remove('person')
 
