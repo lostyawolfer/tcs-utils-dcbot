@@ -114,3 +114,19 @@ async def warn(ctx, member: discord.Member, reason: str = None):
                 else ""
             )
         )
+
+async def unwarn(ctx, member: discord.Member, warn_id: int):
+    DBWarns.unwarn(user_id=member.id, warn_id=warn_id)
+    warn_count = await sync_warn_roles(member)
+
+    await ctx.send(
+        "unwarned :white_check_mark:\n"
+        f"warn {warn_count}/3"
+    )
+    log.info(
+        "removed warn %s from %s (ID: %s) by %s",
+        warn_id,
+        member.display_name,
+        member.id,
+        ctx.author.display_name,
+    )

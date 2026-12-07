@@ -16,13 +16,14 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.0-3'
+VERSION = 'v6.2.0-4'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ - part 1
 -# {VERSION}
-hotfix 3
+hotfix 4
 - fixed warns NOT CHECKING PERMS CPC
+- added unwarn
 """
 
 

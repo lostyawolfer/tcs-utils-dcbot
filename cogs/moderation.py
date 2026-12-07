@@ -142,10 +142,22 @@ class ModerationCog(commands.Cog):
     @commands.command()
     @general.try_bot_perms
     @general.has_perms('moderate_members')
+    @general.can_moderate_member
     async def warn(self, ctx, member: discord.Member = None, *, reason: str = None):
         if member is None:
             return await ctx.send("you didnt specify who to warn")
         return await moderation.warn(ctx, member, reason)
+
+    @commands.command()
+    @general.try_bot_perms
+    @general.has_perms('moderate_members')
+    @general.can_moderate_member
+    async def unwarn(self, ctx, member: discord.Member = None, warn_id: int = None):
+        if member is None:
+            return await ctx.send("you didnt specify who to warn")
+        if warn_id is None:
+            return await ctx.send("you didn't specify warn id")
+        return await moderation.unwarn(ctx, member, warn_id)
 
 
     @commands.command()
@@ -185,10 +197,10 @@ class ModerationCog(commands.Cog):
             )
 
             entries.append(
-                f"**{index}.** by <@{moderator_id}> for [{reason}] at <t:{warned_at}:f> *([jump to warn]({jump_url})) | id {warn_id}*"
+                f"**{index}.** *id {warn_id}* - by <@{moderator_id}> for [{reason}] at <t:{warned_at}:f> *([jump to warn]({jump_url}))"
             )
 
-        header = f"### warns for {member.display_name}"
+        header = f"## warns for {member.display_name}"
         output = header
 
         for entry in entries:
@@ -196,7 +208,7 @@ class ModerationCog(commands.Cog):
                 await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
                 output = entry
             else:
-                output += f"\n\n{entry}"
+                output += f"\n{entry}"
 
         return await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
 
