@@ -28,7 +28,7 @@ async def build_member_db(bot: DiscordClient, guild: DiscordGuild) -> None:
             async for msg in channel.history(limit=None, oldest_first=True):
                 ts = int(msg.created_at.timestamp())
 
-                if _msg_cnt%50==0: clear_and_print(f'did {_msg_cnt} messages in {channel.name}... [{msg.created_at.date().strftime('%d %b %Y')}]')
+                clear_and_print(f'did {_msg_cnt} messages in {channel.name}... [{msg.created_at.date().strftime('%d %b %Y')}]')
                 _msg_cnt+=1
 
                 if not msg.author.bot:
