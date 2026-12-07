@@ -1,10 +1,17 @@
 import re
+from sys import stdout
 from discord import Client as DiscordClient
 from discord import Guild as DiscordGuild
 from database.controller import Members, db_cursor
 db_members = Members()
 
+def clear_and_print(text):
+    stdout.write('\033[F\033[2K')
+    stdout.flush()
+    print(text)
+
 async def build_member_db(bot: DiscordClient, guild: DiscordGuild) -> None:
+    print('--- BUILDING MEMBER DB ---')
     with db_cursor() as cur:
         main_channel = guild.get_channel(1426972811293098014)
         channels = [main_channel] + [
@@ -13,9 +20,16 @@ async def build_member_db(bot: DiscordClient, guild: DiscordGuild) -> None:
             if channel.id != main_channel.id
         ]
 
+        print(f'got da channels / {len(channels)} channels')
         for channel in channels:
+            print(f'// doing channel {channel.name} //')
+            print()
+            _msg_cnt = 0
             async for msg in channel.history(limit=None, oldest_first=True):
                 ts = int(msg.created_at.timestamp())
+
+                if _msg_cnt%50==0: clear_and_print(f'did {_msg_cnt} messages in {channel.name}... [{msg.created_at.date().strftime('%d %b %Y')}]')
+                _msg_cnt+=1
 
                 if not msg.author.bot:
                     db_members.add_member(msg.author.id, cur=cur)
