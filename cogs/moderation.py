@@ -197,7 +197,7 @@ class ModerationCog(commands.Cog):
             )
 
             entries.append(
-                f"**{index}.** *id {warn_id}* - by <@{moderator_id}> for [{reason}] at <t:{warned_at}:f> *([jump to warn]({jump_url}))"
+                f"**{index}.** `id {warn_id}` - by <@{moderator_id}> for \"{reason}\" at <t:{warned_at}:d> *([jump to warn]({jump_url}))*"
             )
 
         header = f"## warns for {member.display_name}"
