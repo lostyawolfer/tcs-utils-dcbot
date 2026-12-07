@@ -16,11 +16,30 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.1.7-3'
+VERSION = 'v6.2.0'
 
 CHANGELOG = f"""
-## {VERSION} changelog
-- fix owner id
+# ROAD TO TCS+ - part 1
+-# {VERSION}
+- created a simple database, with two tables
+  - members
+     - users' first join dates
+        - this results in easier checking for people being newbies
+     - users' messages timestamps saved
+        - this results in absurdly easier inactivity tracking
+        - this also lets people see total message counts of each person
+        - it's retroactive, the bot will check the entire server the first time it goes live
+  - warns
+     - users' warns along with their reasons, timestamps, action message links, and the action authors
+        - reasons, timestamps, links to the action and action authors now appear in .warns
+        - this is also supposed to be retroactive (while crawling through all messages everywhere it will find the warns)
+        - the warn roles are now unused in the code and are instead cosmetic representations
+- verifiers are now promoted and demoted visibly (like mods and leaders)
+- promotions and demotions were added as messages in <#1434248797369663518>
+- the .stats message was redesigned, and added .profile alias to it
+- <#1575295998467514429> is now handled automatically, and every single <#1455010906818871459> change is broadcasted into there in diffs, no matter how small of a change
+- modmail's mod replies *should* be fixed
+- added... uh... if you uh... say 67... nixi gets pinged now. have fun
 """
 
 

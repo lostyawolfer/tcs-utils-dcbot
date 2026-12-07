@@ -1,0 +1,150 @@
+import os
+import sqlite3
+from contextlib import contextmanager
+from time import time
+
+DB_PATH = os.path.join("database", "tcs.db")
+
+@contextmanager
+def db_cursor():
+    con = sqlite3.connect(DB_PATH)
+    con.execute("PRAGMA foreign_keys = ON")
+    cur = con.cursor()
+
+    try:
+        yield cur
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        cur.close()
+        con.close()
+
+def do_cmd(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
+    if cur is None:
+        with db_cursor() as cur:
+            return cur.execute(cmd, args)
+    else:
+        return cur.execute(cmd, args)
+
+def do_cmd_fetchone(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
+    if cur is None:
+        with db_cursor() as cur:
+            return cur.execute(cmd, args).fetchone()
+    else:
+        return cur.execute(cmd, args).fetchone()
+
+def do_cmd_fetchall(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
+    if cur is None:
+        with db_cursor() as cur:
+            return cur.execute(cmd, args).fetchall()
+    else:
+        return cur.execute(cmd, args).fetchall()
+
+
+def create_db():
+    with db_cursor() as cur:
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS members(
+                user_id INTEGER PRIMARY KEY NOT NULL,
+                birthday_at INTEGER
+            )
+        ''')
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS messages(
+                message_id INTEGER PRIMARY KEY NOT NULL,
+                channel_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                sent_at INTEGER NOT NULL,
+                
+                FOREIGN KEY (user_id) REFERENCES members(user_id)
+            )
+        ''')
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS warns(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                moderator_id INTEGER NOT NULL,
+                message_id INTEGER NOT NULL,
+                channel_id INTEGER NOT NULL, 
+                warned_at INTEGER NOT NULL,
+                warn_reason TEXT,
+                
+                FOREIGN KEY (user_id) REFERENCES members(user_id)
+            )
+        ''')
+        cur.execute('''
+            CREATE INDEX IF NOT EXISTS idx_messages_user_sent
+            ON messages(user_id, sent_at)
+        ''')
+
+
+class Members:
+    @staticmethod
+    def add_member(user_id, cur: sqlite3.Cursor = None):
+        cmd = 'INSERT INTO members(user_id) VALUES(?) ON CONFLICT(user_id) DO NOTHING'
+        args = user_id,
+        do_cmd(cmd, args, cur)
+
+    @staticmethod
+    def update_birthday(user_id, birthday_at = None):
+        ...
+
+    @staticmethod
+    def add_message(message_id, channel_id, user_id, sent_at, *, cur: sqlite3.Cursor = None):
+        cmd = 'INSERT INTO messages(message_id, channel_id, user_id, sent_at) VALUES(?, ?, ?, ?) ON CONFLICT(message_id) DO NOTHING'
+        args = message_id, channel_id, user_id, sent_at
+        do_cmd(cmd, args, cur)
+
+    @staticmethod
+    def get_message_count(user_id, start_timestamp = None, *, cur: sqlite3.Cursor = None):
+        if start_timestamp is None:
+            cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ?'
+            args = user_id,
+        else:
+            cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ? AND sent_at >= ?'
+            args = user_id, start_timestamp
+        return do_cmd_fetchone(cmd, args, cur)[0]
+
+    @staticmethod
+    def get_last_message_at(user_id, *, cur: sqlite3.Cursor = None):
+        cmd = 'SELECT MAX(sent_at) FROM messages WHERE user_id = ?'
+        args = user_id,
+        return do_cmd_fetchone(cmd, args, cur)[0]
+
+    @staticmethod
+    def get_first_appearance_at(user_id, *, cur: sqlite3.Cursor = None):
+        cmd = 'SELECT MIN(sent_at) FROM messages WHERE user_id = ?'
+        args = user_id,
+        return do_cmd_fetchone(cmd, args, cur)[0]
+
+
+class Warns:
+    @staticmethod
+    def warn(user_id, moderator_id, message_id, channel_id, warned_at = None, reason = None, *, cur: sqlite3.Cursor = None):
+        if warned_at is None:
+            warned_at = int(time())
+
+        cmd = 'INSERT INTO warns(user_id, moderator_id, message_id, channel_id, warned_at, warn_reason) VALUES(?, ?, ?, ?, ?, ?)'
+        args = user_id, moderator_id, message_id, channel_id, warned_at, reason
+        do_cmd(cmd, args, cur)
+
+    @staticmethod
+    def unwarn(user_id, warn_id, *, cur: sqlite3.Cursor = None):
+        cmd = 'DELETE FROM warns WHERE id = ? AND user_id = ?'
+        args = warn_id, user_id
+        do_cmd(cmd, args, cur)
+
+    @staticmethod
+    def clear_warns(user_id, *, cur: sqlite3.Cursor = None):
+        cmd = 'DELETE FROM warns WHERE user_id = ?'
+        args = user_id,
+        do_cmd(cmd, args, cur)
+
+    @staticmethod
+    def get_warns(user_id, *, cur: sqlite3.Cursor = None):
+        cmd = 'SELECT * FROM warns WHERE user_id = ? ORDER BY warned_at, id'
+        args = user_id,
+        return do_cmd_fetchall(cmd, args, cur)
+

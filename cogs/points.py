@@ -1,104 +1,182 @@
-"""PointsCog — stats / leaderboard display commands."""
+"""PointsCog — profile, stats, and leaderboard display commands."""
+
 import logging
+import time
 
 import discord
 from discord.ext import commands
-from discord.ui import View
 
+from database.controller import Members
 from modules import general
-from modules.points import calculate_points, get_ranked_leaderboard
+from modules.badges import get_challenge_emoji
+from modules.points import calculate_points, get_ranked_leaderboard, parse_challenge_role
 
 log = logging.getLogger(__name__)
 
+SECONDS_PER_MONTH = 30 * 24 * 60 * 60
 
-class ChallengeExpandView(View):
-    def __init__(self, member: discord.Member, challenges: list):
-        super().__init__(timeout=60)
-        self.member = member
-        self.challenges = challenges
-        self.expanded = False
 
-    @discord.ui.button(label="see more challenges", style=discord.ButtonStyle.secondary)
-    async def toggle_view(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.expanded = not self.expanded
+def get_sorted_challenges(member: discord.Member) -> list[dict]:
+    """Return completed challenges by points, then alphabetically by name."""
+    challenges = []
 
-        total_points, _ = calculate_points(self.member)
-        ranked_lb = get_ranked_leaderboard(interaction.guild)  # type: ignore
+    for role in member.roles:
+        info = parse_challenge_role(role)
+        if info:
+            challenges.append(info)
 
-        pos_info = "*unranked*"
-        for rank, points, members in ranked_lb:
-            if self.member in members:
-                tied = [m.mention for m in members if m.id != self.member.id]
-                pos_info = f'**#{rank}** (tied with {", ".join(tied)})' if tied else f'**#{rank}**'
-                break
+    return sorted(
+        challenges,
+        key=lambda challenge: (
+            -challenge["points"],
+            challenge["name"].lower(),
+        ),
+    )
 
-        if self.expanded:
-            display_list = '\n'.join([f'{i + 1}. <@&{role_id}>' for i, role_id in enumerate(self.challenges)])
-            button.label = "see less"
-        else:
-            top_3 = self.challenges[:3]
-            remaining = len(self.challenges) - 3
-            display_list = '\n'.join([f'{i + 1}. <@&{role_id}>' for i, role_id in enumerate(top_3)])
-            display_list += f'\n*(+ {remaining} more challenges...)*'
-            button.label = "see more challenges"
 
-        content = (
-            f'# {self.member.mention}\'s stats\n'
-            f'total life savings: `{total_points} pts`\n'
-            f'total challenges completed: `{len(self.challenges)}\n`'
-            f'leaderboard position: {pos_info}\n'
-            f'## completed challenge list\n'
-            f'{display_list}'
-        )
+def get_worn_challenge(
+    member: discord.Member,
+    challenges: list[dict],
+) -> dict | None:
+    """Find the challenge whose corresponding display badge is being worn."""
+    badge_names = {
+        f"👁 {challenge['name']}": challenge for challenge in challenges
+    }
 
-        await interaction.response.edit_message(content=content, view=self)
+    for role in member.roles:
+        if role.name in badge_names:
+            return badge_names[role.name]
+
+    return None
+
+
+def format_number(number: int) -> str:
+    return f"{number:,}".replace(",", " ")
 
 
 async def stat_checker(ctx, member: discord.Member = None):
     if not member:
         member = ctx.author
 
-    total_points, challenges = calculate_points(member)
-    ranked_leaderboard = get_ranked_leaderboard(ctx.guild)
+    total_points, _ = calculate_points(member)
+    challenges = get_sorted_challenges(member)
+    worn_challenge = get_worn_challenge(member, challenges)
 
     position_info = "*unranked*"
-    for rank, points, members in ranked_leaderboard:
+    ranked_leaderboard = get_ranked_leaderboard(ctx.guild)
+
+    for rank, _, members in ranked_leaderboard:
         if member in members:
-            tied_members_mentions = [m.mention for m in members if m.id != member.id]
-            position_info = f'**#{rank}** (tied with {", ".join(tied_members_mentions)})' if tied_members_mentions else f'**#{rank}**'
+            # tied_members = [
+            #     other.mention for other in members if other.id != member.id
+            # ]
+            position_info = f"**#{rank}**"
+            # if tied_members:
+            #     position_info += f" (tied with {', '.join(tied_members)})"
             break
 
-    view = None
-    challenge_count = len(challenges)
-
-    if challenge_count > 3:
-        top_3 = challenges[:3]
-        remaining = challenge_count - 3
-        challenge_list = '\n'.join([f'{i + 1}. <@&{role_id}>' for i, role_id in enumerate(top_3)])
-        challenge_list += f'\n*(+ {remaining} more challenges...)*'
-        view = ChallengeExpandView(member, challenges)
-    else:
-        challenge_list = '\n'.join([f'{i + 1}. <@&{role_id}>' for i, role_id in enumerate(challenges)])
-        if not challenge_list:
-            challenge_list = '*none*'
-
-    response = (
-        f'# {member.mention}\'s stats\n'
-        f'total life savings: `{total_points} pts`\n'
-        f'total challenges completed: `{challenge_count}\n`'
-        f'leaderboard position: {position_info}\n'
-        f'## completed challenge list\n'
-        f'{challenge_list}'
+    badge_strip = "".join(
+        get_challenge_emoji(
+            member.guild,
+            challenge["name"],
+            challenge["points"],
+        )
+        for challenge in challenges
     )
 
-    await ctx.send(response, view=view, allowed_mentions=discord.AllowedMentions.none())
+    title = f"# {member.mention}'s profile"
+    if worn_challenge:
+        title += (
+            " "
+            + get_challenge_emoji(
+                member.guild,
+                worn_challenge["name"],
+                worn_challenge["points"],
+            )
+        )
+
+    response_lines = [
+        title,
+        badge_strip or "*no badges yet*",
+        f"total life savings: **`{total_points} pts`**",
+        f"leaderboard position: {position_info}",
+        "## __top-3 hardest__",
+    ]
+
+    if challenges:
+        for index, challenge in enumerate(challenges[:3], start=1):
+            emoji = get_challenge_emoji(
+                member.guild,
+                challenge["name"],
+                challenge["points"],
+            )
+            worn_marker = " *(worn)*" if challenge is worn_challenge else ""
+            response_lines.append(
+                f"{index}. {emoji} **{challenge['name']}**  "
+                f"*`{challenge['points']} pts`*{worn_marker}"
+            )
+    else:
+        response_lines.append("*none*")
+
+    if worn_challenge and worn_challenge not in challenges[:3]:
+        worn_emoji = get_challenge_emoji(
+            member.guild,
+            worn_challenge["name"],
+            worn_challenge["points"],
+        )
+        response_lines.append(
+            f"-# worn badge: {worn_emoji} **{worn_challenge['name']}**  "
+            f"*`{worn_challenge['points']} pts`*"
+        )
+
+    response_lines.extend(
+        [
+            f"-# total badges: **{len(challenges)}**",
+            "## __activity__",
+        ]
+    )
+
+    total_messages = Members.get_message_count(member.id)
+    last_month_messages = Members.get_message_count(
+        member.id,
+        int(time.time()) - SECONDS_PER_MONTH,
+    )
+    last_message_at = Members.get_last_message_at(member.id)
+    first_appearance_at = Members.get_first_appearance_at(member.id)
+
+    response_lines.extend(
+        [
+            f"total messages: **`{format_number(total_messages)}`**",
+            "messages last month: "
+            f"`{format_number(last_month_messages)}`",
+        ]
+    )
+
+    if last_message_at is not None:
+        response_lines.append(
+            f"last active: **<t:{last_message_at}:f> "
+            f"_<t:{last_message_at}:R>_**"
+        )
+    else:
+        response_lines.append("last active: *never*")
+
+    if first_appearance_at is not None:
+        response_lines.append(
+            f"-# first appearance: **<t:{first_appearance_at}:f> "
+            f"_<t:{first_appearance_at}:R>_**"
+        )
+
+    await ctx.send(
+        "\n".join(response_lines),
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
 
 
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.command(aliases=['pts', 'stats'])
+    @commands.command(aliases=["pts", "stats", "profile"])
     @general.try_bot_perms
     async def points(self, ctx, member: discord.Member = None):
         await stat_checker(ctx, member)
