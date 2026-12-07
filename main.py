@@ -14,6 +14,7 @@ import asyncio
 import modules.verification  # noqa: F401 -- side-effect: registers @bot.listen / @tasks.loop
 from modules import config, logging_config
 from modules.bot_init import bot
+from database.controller import create_db
 
 logging_config.setup()
 bot.pings = True
@@ -27,6 +28,7 @@ EXTENSIONS: list[str] = [
     'cogs.server_events',
     'cogs.challenges',
     'cogs.verification',
+    'cogs.challenge_rules_diff'
 ]
 
 
@@ -39,3 +41,4 @@ async def main():
 
 if __name__ == '__main__':
     asyncio.run(main())
+    create_db()

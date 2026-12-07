@@ -8,7 +8,7 @@ DB_PATH = os.path.join("database", "tcs.db")
 @contextmanager
 def db_cursor():
     con = sqlite3.connect(DB_PATH)
-    # con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA foreign_keys = ON")
     cur = con.cursor()
 
     try:
@@ -22,21 +22,21 @@ def db_cursor():
         con.close()
 
 def do_cmd(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
-    if not cur:
+    if cur is None:
         with db_cursor() as cur:
             return cur.execute(cmd, args)
     else:
         return cur.execute(cmd, args)
 
 def do_cmd_fetchone(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
-    if not cur:
+    if cur is None:
         with db_cursor() as cur:
             return cur.execute(cmd, args).fetchone()
     else:
         return cur.execute(cmd, args).fetchone()
 
 def do_cmd_fetchall(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
-    if not cur:
+    if cur is None:
         with db_cursor() as cur:
             return cur.execute(cmd, args).fetchall()
     else:
@@ -66,8 +66,8 @@ def create_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 moderator_id INTEGER NOT NULL,
-                warn_message_id INTEGER NOT NULL,
-                warn_channel_id INTEGER NOT NULL, 
+                message_id INTEGER NOT NULL,
+                channel_id INTEGER NOT NULL, 
                 warned_at INTEGER NOT NULL,
                 warn_reason TEXT,
                 
@@ -144,7 +144,7 @@ class Warns:
 
     @staticmethod
     def get_warns(user_id, *, cur: sqlite3.Cursor = None):
-        cmd = 'SELECT * FROM warns WHERE user_id = ?'
+        cmd = 'SELECT * FROM warns WHERE user_id = ? ORDER BY warned_at, id'
         args = user_id,
         return do_cmd_fetchall(cmd, args, cur)
 

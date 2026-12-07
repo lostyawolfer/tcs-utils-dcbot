@@ -5,6 +5,9 @@ import discord
 from modules import config
 from modules.role_management import RoleSession
 
+from database.controller import Members as DBMembers
+from database.controller import Warns as DBWarns
+
 log = logging.getLogger(__name__)
 
 
@@ -62,27 +65,52 @@ async def unmute(ctx, member: discord.Member, reason: str = None):
     log.info('unmuted %s (ID: %s) by %s for: %s', member.display_name, member.id, ctx.author.display_name, reason)
 
 
-async def warn(ctx, member: discord.Member, reason: str = None):
+async def sync_warn_roles(member: discord.Member) -> int:
+    """Synchronize cosmetic warn roles with the database."""
+    warn_count = len(DBWarns.get_warns(member.id))
+
     async with RoleSession(member) as rs:
-        if member.guild.get_role(config.roles['warn_1']) in member.roles:
-            #timeout_duration = datetime.timedelta(days=3)
-            #await member.timeout(timeout_duration, reason=reason)
-            rs.add(config.roles['warn_2'])
-            rs.remove(config.roles['warn_1'])
-            await ctx.send("warned the guy :white_check_mark:\nwarn 2/3")
+        rs.remove(config.roles["warn_1"])
+        rs.remove(config.roles["warn_2"])
+        rs.remove(config.roles["warn_3"])
 
-        elif member.guild.get_role(config.roles['warn_2']) in member.roles:
-            #timeout_duration = datetime.timedelta(days=7)
-            #await member.timeout(timeout_duration, reason=reason)
-            rs.add(config.roles['warn_3'])
-            rs.remove(config.roles['warn_2'])
-            await ctx.send("warned the guy :white_check_mark:\nwarn 3/3\nnext warn will autoban them btw")
+        if warn_count >= 3:
+            rs.add(config.roles["warn_3"])
+        elif warn_count == 2:
+            rs.add(config.roles["warn_2"])
+        elif warn_count == 1:
+            rs.add(config.roles["warn_1"])
 
-        elif member.guild.get_role(config.roles['warn_3']) in member.roles:
-            await member.ban()
+    return warn_count
 
-        else:
-            #timeout_duration = datetime.timedelta(days=1)
-            rs.add(config.roles['warn_1'])
-            #await member.timeout(timeout_duration, reason=reason)
-            await ctx.send("warned the guy :white_check_mark:\nwarn 1/3")
+
+async def warn(ctx, member: discord.Member, reason: str = None):
+    # Required because warns.user_id references members.user_id.
+    DBMembers.add_member(member.id)
+
+    DBWarns.warn(
+        user_id=member.id,
+        moderator_id=ctx.author.id,
+        message_id=ctx.message.id,
+        channel_id=ctx.channel.id,
+        reason=reason,
+    )
+
+    warn_count = await sync_warn_roles(member)
+
+    if warn_count >= 4:
+        await member.ban(reason=reason)
+        await ctx.send(
+            "warned the guy :white_check_mark:\n"
+            "warn 4/3 - banned"
+        )
+    else:
+        await ctx.send(
+            "warned the guy :white_check_mark:\n"
+            f"warn {warn_count}/3"
+            + (
+                "\nnext warn will autoban them btw"
+                if warn_count == 3
+                else ""
+            )
+        )

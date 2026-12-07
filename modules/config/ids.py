@@ -102,7 +102,10 @@ channels = {
     "challenge_log_thread": 1457200972215484417,
     "suggestions": 1448500884664225866,
     "deleted_vault": 1550918177716961320,
-    "announcements": 1434248797369663518
+    "announcements": 1434248797369663518,
+
+    "challenge_rules": 1455010906818871459,
+    "challenge_rules_updates": 1575295998467514429
 }
 
 

@@ -137,36 +137,67 @@ class ModerationCog(commands.Cog):
     async def unmute(self, ctx, member: discord.Member = None, *, reason: str = None):
         await moderation.unmute(ctx, member, reason)
 
-    # ── warnings ────────────────────────────────────────────────────────────
-
-    @commands.command()
-    @general.try_bot_perms
-    @general.has_perms('moderate_members')
-    @general.can_moderate_member
-    async def warn(self, ctx, member: discord.Member = None, *, reason: str = None):
-        await moderation.warn(ctx, member, reason)
+    # ── warns ────────────────────────────────────────────────────────────---
 
     @commands.command()
     @general.try_bot_perms
     async def warns(self, ctx, member: discord.Member = None):
-        if member.guild.get_role(config.roles['warn_1']) in member.roles:
-            await ctx.send("this guy has 1 warn :yellow_circle:")
-        elif member.guild.get_role(config.roles['warn_2']) in member.roles:
-            await ctx.send("this guy has 2 warns :orange_circle:")
-        elif member.guild.get_role(config.roles['warn_3']) in member.roles:
-            await ctx.send("this guy has 3 warns :red_circle:\n-# next warn will ban them btw")
-        else:
-            await ctx.send("this guy doesn't have warns they're an outstanding citizen :white_check_mark:")
+        if member is None:
+            return await ctx.send("you didnt specify whose warns to see")
+
+        warns = moderation.DBWarns.get_warns(member.id)
+
+        if not warns:
+            return await ctx.send(
+                "this guy doesn't have warns they're an outstanding citizen :white_check_mark:"
+            )
+
+        await moderation.sync_warn_roles(member)
+
+        entries = []
+        for index, warn in enumerate(warns, 1):
+            (
+                warn_id,
+                user_id,
+                moderator_id,
+                message_id,
+                channel_id,
+                warned_at,
+                warn_reason,
+            ) = warn
+
+            reason = warn_reason or "*no reason provided*"
+            if len(reason) > 600:
+                reason = f"{reason[:597]}..."
+
+            jump_url = (
+                f"https://discord.com/channels/{ctx.guild.id}/"
+                f"{channel_id}/{message_id}"
+            )
+
+            entries.append(
+                f"**{index}.** by <@{moderator_id}> for [{reason}] at <t:{warned_at}:f> *([jump to warn]({jump_url})) | id {warn_id}*"
+            )
+
+        header = f"### warns for {member.display_name}"
+        output = header
+
+        for entry in entries:
+            if len(output) + len(entry) + 2 > 1900:
+                await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
+                output = entry
+            else:
+                output += f"\n\n{entry}"
+
+        return await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command()
     @general.try_bot_perms
-    @general.has_perms('moderate_members')
+    @general.has_perms("moderate_members")
     @general.can_moderate_member
     async def clear_warns(self, ctx, member: discord.Member = None):
-        async with RoleSession(member) as rs:
-            rs.remove(config.roles['warn_1'])
-            rs.remove(config.roles['warn_2'])
-            rs.remove(config.roles['warn_3'])
+        moderation.DBWarns.clear_warns(member.id)
+        await moderation.sync_warn_roles(member)
         await ctx.send("cleared all warns :white_check_mark:")
 
     # ── channel lock / unlock ───────────────────────────────────────────────

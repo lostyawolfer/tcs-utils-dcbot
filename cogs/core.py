@@ -38,10 +38,7 @@ CHANGELOG = f"""
 - promotions and demotions were added as messages in <#1434248797369663518>
 - the .stats message was redesigned, and added .profile alias to it
 - <#1575295998467514429> is now handled automatically, and every single <#1455010906818871459> change is broadcasted into there in diffs, no matter how small of a change
-- all moderators now have a special command that allows them to disallow pinging them using discord automod
-  - members who actually ping someone who isn't allowed to be pinged will now get clear indication in the chat
 - modmail's mod replies *should* be fixed
-- the bot now from time to time checks to make sure there's a reaction to click in <#1434653852367585300>
 - added... uh... if you uh... say 67... nixi gets pinged now. have fun
 """
 

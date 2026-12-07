@@ -250,7 +250,7 @@ class ServerEventsCog(commands.Cog):
                 await general.send(config.message('join_bot', mention=member.mention))
                 rs.add('bot')
             else:
-                await general.send(config.message('join', mention=member.mention))
+                join_msg = await general.send(config.message('join', mention=member.mention))
                 await general.send(msg='-# **read below for just a quick tour around :3**\n'
                                         '-# - please read <#1442604555798974485> and <#1455010906818871459>! they\'re very important!\n'
                                         '-# - grab <#1434653852367585300> when you are ready to play! (don\'t forget to remove it when you stop being available!)\n'
@@ -259,12 +259,11 @@ class ServerEventsCog(commands.Cog):
                                         '-# - please respect others and remain active! unexplained long inactivity is something very frowned upon here')
                 await general.send(f':information_source:<:join:1436503008924926052> {member.mention} ({member.display_name}) joined the server\n-# reminder to set their nickname to roblox display name', 'mod_chat')
 
-                db_members.add(member.id, int(time()), 0, int(time()))
+                DBMembers.add_member(member.id)
+                DBMembers.add_message(join_msg, 0, member, int(join_msg.created_at.timestamp()))
 
                 for role in config.roles['new_people']:
                     rs.add(role)
-
-        activity.update_cache(member.id)
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):
@@ -342,14 +341,16 @@ class ServerEventsCog(commands.Cog):
 
         if not message.guild:
             await general.send(f'## :speech_balloon: dm from {message.author.mention}\n-# ({message.author.display_name})\n-# *the sender will see replies to this message*\n\n-# ---------------------\n\n{message.content}', 'mod_chat')
-            await message.channel.send('-# *your message has been forwarded to mod chat*')
+            await message.channel.send('-# *your message has been forwarded to mod chat*\n-# *reminder to not abuse the modmail system for flood. thank you!*')
             return
 
         if message.guild.id == TARGET_GUILD:
-            db_members.add_message(message.author.id)
+            if not message.author.bot:
+                DBMembers.add_member(message.author.id)
+                DBMembers.add_message(message.id, message.channel.id, message.author.id, int(message.created_at.timestamp()))
 
             if message.channel == self.bot.get_channel(config.channels['mod_chat']) and message.reference and isinstance(message.reference.resolved, discord.Message):
-                pattern = r'^\#\# dm from <@!?(\d+)>'
+                pattern = r'^\#\# :speech_balloon: dm from <@!?(\d+)>'
                 match = re.match(pattern, message.reference.resolved.content)
                 if match:
                     member_id = int(match.group(1)[2:][:-1])

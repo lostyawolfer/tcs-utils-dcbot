@@ -158,7 +158,7 @@ async def stat_checker(ctx, member: discord.Member = None):
             f"_<t:{last_message_at}:R>_**"
         )
     else:
-        response_lines.append("last active: *no recorded activity*")
+        response_lines.append("last active: *never*")
 
     if first_appearance_at is not None:
         response_lines.append(

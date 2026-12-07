@@ -1,7 +1,5 @@
 import asyncio
 import logging
-import re
-import datetime
 
 import discord
 from discord import AllowedMentions
@@ -10,6 +8,8 @@ from modules import config, general
 from modules.general import has_role, send, count_available, count_in_vc, emojify
 from modules.role_management import RoleSession
 from modules.bot_init import bot
+
+from database.controller import Members as DBMembers
 
 log = logging.getLogger(__name__)
 
@@ -141,12 +141,15 @@ async def availability_check(rs: RoleSession, member: discord.Member) -> None:
 
 
 def check_member_join_date(member: discord.Member) -> int | None:
-    if member.guild.get_role(config.roles['newbie']) not in member.roles:
+    if member.guild.get_role(config.roles["newbie"]) not in member.roles:
         return None
-    if not member.joined_at:
+
+    first_appearance_at = DBMembers.get_first_appearance_at(member.id)
+    if first_appearance_at is None:
         return None
-    now = datetime.datetime.now(member.joined_at.tzinfo)
-    return (now - member.joined_at).days
+
+    now = int(discord.utils.utcnow().timestamp())
+    return (now - first_appearance_at) // (24 * 60 * 60)
 
 
 async def full_check_member(rs: RoleSession, member: discord.Member) -> None:
@@ -181,35 +184,10 @@ async def check_inactivity() -> None:
 # activity cache
 # ---------------------------------------------------------------------------
 
-last_activity_cache: dict[int, float] = {}
-
 bot_inactive_pending: set[int] = set()
 bot_unavailable_pending: set[int] = set()
 user_unavailable_pending: set[int] = set()
 
-
-def update_cache(member_id: int, ts: float = None) -> None:
-    last_activity_cache[member_id] = ts or discord.utils.utcnow().timestamp()
-
-
-async def build_activity_cache() -> None:
-    """Runs once on startup to seed the cache and prevent false positives."""
-    chat = bot.get_channel(config.channels['chat'])
-
-    log.info('building activity cache...')
-    async for msg in chat.history(limit=10000):
-        ts = msg.created_at.timestamp()
-
-        if not msg.author.bot:
-            if ts > last_activity_cache.get(msg.author.id, 0):
-                update_cache(msg.author.id, ts)
-        elif msg.author == bot.user:
-            if '<:join:1436503008924926052>' in msg.content:
-                for user_id in (int(x) for x in re.findall(r'\d{17,19}', msg.content)):
-                    if ts > last_activity_cache.get(user_id, 0):
-                        update_cache(user_id, ts)
-
-    log.info('cache built — tracked %d members.', len(last_activity_cache))
 
 
 async def run_activity_checks() -> None:
@@ -219,7 +197,7 @@ async def run_activity_checks() -> None:
     Removes availability if they haven't been active in 1.5 hours.
     """
     guild = bot.get_guild(config.TARGET_GUILD)
-    now = discord.utils.utcnow().timestamp()
+    now = int(discord.utils.utcnow().timestamp())
     cutoff_6d = now - (6 * 24 * 60 * 60)
     cutoff_1h = now - (1.5 * 60 * 60)
 
@@ -229,7 +207,7 @@ async def run_activity_checks() -> None:
         if m.bot or (m.voice and m.voice.channel):
             continue
 
-        last_ts = last_activity_cache.get(m.id, 0)
+        last_ts = DBMembers.get_last_message_at(m.id)
         needs_inactive = (
             not general.has_role(m, config.roles['inactive'])
             and not general.has_role(m, config.roles['explained_inactive'])
