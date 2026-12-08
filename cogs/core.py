@@ -42,15 +42,14 @@ class CoreCog(commands.Cog):
 
     @member_checker.error
     async def _member_checker_error(self, error: Exception):
-        self.member_checker.stop()
-        self.member_checker.start()
-        await general.send(
-            f'-# :warning: member_checker crashed :/ ```{error}```\n\n'
-            '-# restarted it, but if you need to restart it manually use '
-            '.force_check_all (available to mods too btw)',
-            'mod_chat',
-        )
-        # the loop will automatically restart on next interval since we don't re-raise
+        print('! member checker error!')
+        self.member_checker.restart()
+        # await general.send(
+        #     f'-# :warning: member_checker crashed :/ ```{error}```\n\n'
+        #     '-# restarted it, but if you need to restart it manually use '
+        #     '.force_check_all (available to mods too btw)',
+        #     'mod_chat',
+        # )
 
     # ── events ──────────────────────────────────────────────────────────────
 

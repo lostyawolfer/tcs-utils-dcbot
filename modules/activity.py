@@ -242,11 +242,18 @@ async def run_activity_checks() -> None:
                 print('general.send unavailable auto bot')
 
             if needs_inactive:
-                print('**needs inactive True')
+                print('** needs inactive True')
                 bot_inactive_pending.add(m.id)
                 print('bot inactive pending add')
-                await general.send(config.message('inactive', name=m.mention), pings=discord.AllowedMentions.none())
-                print('general.send inactive')
+                try:
+                    text = config.message('inactive', name=m.mention)
+                    print('general.send inactive...')
+                    await asyncio.wait_for(general.send(text, pings=discord.AllowedMentions.none()), timeout=30)
+                    print('inactive message sent')
+                except asyncio.TimeoutError:
+                    print('! INACTIVE MESSAGE TIMED OUT')
+                except Exception:
+                    print('! failed to send inactive message??')
                 rs.add('inactive')
                 print('rs.add inactive')
                 rs.remove('person')
