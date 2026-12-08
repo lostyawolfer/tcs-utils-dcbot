@@ -134,7 +134,7 @@ async def all_warns(ctx):
     text_lines = ["# __ALL WARNS LIST__"]
 
     for user_id, warns in grouped.items():
-        text_lines.append(f"\n**warns for <@{user_id}>**")
+        text_lines.append(f"-# ** **\n**warns for <@{user_id}>**")
 
         for warn in warns:
             (
@@ -156,7 +156,7 @@ async def all_warns(ctx):
             )
 
             text_lines.append(
-                f"-# `id {warn_id}` - by <@{moderator_id}> "
+                f"> -# `id {warn_id}` - by <@{moderator_id}> "
                 f'for "{reason}" at <t:{warned_at}:d> '
                 f"*([jump to warn]({jump_url}))*"
             )

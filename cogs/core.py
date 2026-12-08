@@ -16,12 +16,12 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.1-1'
+VERSION = 'v6.2.1-idk a billion'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ - part 1
 -# {VERSION}
-- minor .pts update
+- random fixes
 """
 
 
