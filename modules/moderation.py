@@ -121,7 +121,7 @@ async def all_warns(ctx):
     rows = DBWarns.get_all_warns()
     grouped = defaultdict(list)
     for row in rows:
-        grouped[row["user_id"]].append(row)
+        grouped[row[1]].append(row)
     grouped = dict(grouped)
     text_lines = ['# all warns']
     for user_id, warns in grouped.items():
