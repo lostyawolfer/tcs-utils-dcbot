@@ -200,7 +200,7 @@ async def run_activity_checks() -> None:
     guild = bot.get_guild(config.TARGET_GUILD)
     now = int(discord.utils.utcnow().timestamp())
     cutoff_6d = now - (6 * 24 * 60 * 60)
-    cutoff_1h = now - (1.5 * 60 * 60)
+    cutoff_1h = int(now - (1.5 * 60 * 60))
     print(f'now: {now} | -1.5h: {cutoff_1h} | 6d: {cutoff_6d}')
 
 
