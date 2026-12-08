@@ -103,7 +103,7 @@ async def stat_checker(ctx, member: discord.Member = None):
 
     first_appearance_at = Members.get_first_appearance_at(member.id)
     if first_appearance_at is not None:
-        response_lines.append(f"-# first appearance: **<t:{first_appearance_at}:f> _<t:{first_appearance_at}:R>_**")
+        response_lines.append(f"-# first appearance: **<t:{first_appearance_at}:d>** _<t:{first_appearance_at}:R>_")
     else:
         response_lines.append(f"-# first appearance: *never")
     last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)

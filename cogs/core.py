@@ -38,7 +38,7 @@ class CoreCog(commands.Cog):
 
     @tasks.loop(minutes=45)
     async def member_checker(self):
-        await general.send('-# doing activity checks (ill remove this msg later i just wanna see if it actually does them)', 'mod_chat')
+        await general.send('-# member_checker task loop fired!', 'mod_chat')
         await activity.run_activity_checks()
 
     @member_checker.error
@@ -57,6 +57,7 @@ class CoreCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
+        await general.send('-# on_ready fired!', 'mod_chat')
         msg = await general.send(f':radio_button: bot connected... {VERSION}')
         await general.set_status('starting up...', status=discord.Status.idle)  # type: ignore
         await self.bot.wait_until_ready()
