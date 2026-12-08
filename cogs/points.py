@@ -67,7 +67,7 @@ def format_badge_strip(guild: discord.Guild, challenges: list[dict]) -> str:
 
     if len(emojis) > 25:
         hidden_count = len(emojis) - 25
-        emojis = (emojis[:13] + [f"(...)"] + emojis[-12:])
+        emojis = (emojis[:13] + [f"(...)"] + emojis[-13:])
 
     lines = []
     for start in range(0, len(emojis), 9):
