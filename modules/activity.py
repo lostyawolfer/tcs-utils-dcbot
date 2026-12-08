@@ -216,7 +216,8 @@ async def run_activity_checks() -> None:
         print(f'last_ts = {last_ts}')
         needs_inactive = not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive']) and last_ts < cutoff_6d
         needs_unavail = general.has_role(m, config.roles['available']) and last_ts < cutoff_1h
-        print(f'needs inactive: {needs_inactive} | needs unavailable: {needs_unavail}')
+        print(f'needs inactive: {needs_inactive} [[has inactive: {general.has_role(m, config.roles['inactive'])} | {last_ts} < {cutoff_6d} == {last_ts < cutoff_6d}]]\n'
+              f'needs unavailable: {needs_unavail} [[has available: {general.has_role(m, config.roles['available'])} | {last_ts} < {cutoff_1h} == {last_ts < cutoff_1h}]]')
 
         if not needs_inactive and not needs_unavail:
             print('needs neither; continue')

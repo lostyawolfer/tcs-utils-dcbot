@@ -38,7 +38,6 @@ class CoreCog(commands.Cog):
 
     @tasks.loop(minutes=45)
     async def member_checker(self):
-        await general.send('-# member_checker task loop fired!', 'mod_chat')
         await activity.run_activity_checks()
 
     @member_checker.error
@@ -57,7 +56,7 @@ class CoreCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
-        await general.send('-# on_ready fired!', 'mod_chat')
+        await general.send('-# bot started', 'mod_chat')
         msg = await general.send(f':radio_button: bot connected... {VERSION}')
         await general.set_status('starting up...', status=discord.Status.idle)  # type: ignore
         await self.bot.wait_until_ready()
@@ -72,14 +71,8 @@ class CoreCog(commands.Cog):
         await verification.restore_sessions(self.bot)
         await msg.edit(content=f':green_circle: restart complete!{CHANGELOG}')
 
-        await general.send('-# on_ready finishing', 'mod_chat')
-        await general.send(f'-# self.member_checker.is_running() is {self.member_checker.is_running()}', 'mod_chat')
         if not self.member_checker.is_running():
-            await general.send('-# started checking', 'mod_chat')
             self.member_checker.start()
-        else:
-            await general.send('-# didnt start checking', 'mod_chat')
-        await general.send('-# on_ready is done', 'mod_chat')
 
     @commands.Cog.listener()
     async def on_command_error(self, ctx: commands.Context, error: Exception):
@@ -115,12 +108,11 @@ class CoreCog(commands.Cog):
             await ctx.message.add_reaction("🔋")
             self.bot.pings = True
 
-    @commands.command()
+    @commands.command(aliases=['check_all', 'checkall'])
     @general.try_bot_perms
     @general.has_perms('manage_roles')
     async def force_check_all(self, ctx):
-        self.member_checker.stop()
-        self.member_checker.start()
+        self.member_checker.restart()
         await ctx.message.add_reaction("✅")
 
     @commands.command()
