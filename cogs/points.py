@@ -174,8 +174,8 @@ async def activity_checker(ctx, member: discord.Member = None):
     first_appearance_at = Members.get_first_appearance_at(member.id)
     return await ctx.send(f'## {member.mention}\'s activity\n- **first joined:** <t:{first_appearance_at}:f> or <t:{first_appearance_at}:R>\n'
                     f'- **last active:** <t:{last_message_at}:f> or <t:{last_message_at}:R>\n'
-                    f'- **total messages:** {format_number(total_messages)}\n'
-                    f'- **messages last month:** {format_number(last_month_messages)}\n')
+                    f'- **total messages:** `{format_number(total_messages)}`\n'
+                    f'- **messages last month:** `{format_number(last_month_messages)}`\n')
 
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
