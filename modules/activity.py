@@ -196,74 +196,52 @@ async def run_activity_checks() -> None:
     Marks members inactive if they haven't spoken in 6 days.
     Removes availability if they haven't been active in 1.5 hours.
     """
-    print('------------\nrun_activity_checks...')
+    
     guild = bot.get_guild(config.TARGET_GUILD)
     now = int(discord.utils.utcnow().timestamp())
     cutoff_6d = now - (6 * 24 * 60 * 60)
     cutoff_1h = int(now - (1.5 * 60 * 60))
-    print(f'now: {now} | -1.5h: {cutoff_1h} | 6d: {cutoff_6d}')
+    
 
 
     availability_msg = None
-    print('\nfor m in guild.members...')
+    
     for m in guild.members:
-        print(f'\n- checking {m.display_name} [[{m.id}]]')
+        
         if m.bot or (m.voice and m.voice.channel):
             print ('m.bot or m.voice - TRUE; skipping')
             continue
 
         last_ts = DBMembers.get_last_message_at(m.id)
-        print(f'last_ts = {last_ts}')
+        
         needs_inactive = not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive']) and last_ts < cutoff_6d
         needs_unavail = general.has_role(m, config.roles['available']) and last_ts < cutoff_1h
-        print(f'needs inactive: {needs_inactive} [[has inactive: {general.has_role(m, config.roles['inactive'])} | {last_ts} < {cutoff_6d} == {last_ts < cutoff_6d}]]\n'
-              f'needs unavailable: {needs_unavail} [[has available: {general.has_role(m, config.roles['available'])} | {last_ts} < {cutoff_1h} == {last_ts < cutoff_1h}]]')
 
         if not needs_inactive and not needs_unavail:
-            print('needs neither; continue')
             continue
 
         async with RoleSession(m) as rs:
-            print('---- started RoleSession ----')
             if needs_unavail:
-                print('** needs unavail True')
                 bot_unavailable_pending.add(m.id)
-                print('unavail pending add')
                 if not availability_msg:
-                    print('fetching availability msg for reaction')
                     ch = guild.get_channel(config.channels['availability'])
                     availability_msg = await ch.fetch_message(config.channels['availability_message'])
                 rs.remove('available')
-                print('rs.remove available')
                 await availability_msg.remove_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'), m)
-                print('availability_msg remove reaction')
-                await general.send(config.message('unavailable_auto_bot', name=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
+                await general.send(config.message('unavailable_auto_bot', mention=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
                                    pings=discord.AllowedMentions.none())
-                print('general.send unavailable auto bot')
+                
 
             if needs_inactive:
-                print('** needs inactive True')
-                bot_inactive_pending.add(m.id)
-                print('bot inactive pending add')
-                try:
-                    text = config.message('inactive', name=m.mention)
-                    print('general.send inactive...')
-                    await asyncio.wait_for(general.send(text, pings=discord.AllowedMentions.none()), timeout=30)
-                    print('inactive message sent')
-                except asyncio.TimeoutError:
-                    print('! INACTIVE MESSAGE TIMED OUT')
-                except Exception as e:
-                    print('! failed to send inactive message?? read below')
-                    print(f'{e}\n\n{e.__traceback__.tb_next}\n{e.__traceback__.tb_frame}\n{e.__traceback__.tb_lasti}\n{e.__traceback__.tb_lineno}')
-                    await asyncio.sleep(10)
+                await general.send(config.message('inactive', mention=m.mention), pings=discord.AllowedMentions.none())
+                await asyncio.sleep(10)
                 rs.add('inactive')
-                print('rs.add inactive')
                 rs.remove('person')
-                print('rs.remove person')
+                
 
-    print('FINISHING UP ACTIVITY CHECK - updating status')
+    
     await general.update_status()
-    print('done\n------------')
+    
 
 
 # ---------------------------------------------------------------------------
