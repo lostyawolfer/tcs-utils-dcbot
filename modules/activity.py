@@ -242,11 +242,10 @@ async def run_activity_checks() -> None:
                 print('general.send unavailable auto bot')
 
             if needs_inactive:
-                print('needs inactive True')
+                print('**needs inactive True')
                 bot_inactive_pending.add(m.id)
-                await general.send(
-                    config.message('inactive', name=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
-                                   pings=discord.AllowedMentions.none())
+                print('bot inactive pending add')
+                await general.send(config.message('inactive', name=m.mention), pings=discord.AllowedMentions.none())
                 print('general.send inactive')
                 rs.add('inactive')
                 print('rs.add inactive')
