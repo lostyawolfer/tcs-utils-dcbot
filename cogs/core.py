@@ -38,6 +38,7 @@ class CoreCog(commands.Cog):
 
     @tasks.loop(minutes=45)
     async def member_checker(self):
+        await general.send('-# doing activity checks (ill remove this msg later i just wanna see if it actually does them)', 'mod_chat')
         await activity.run_activity_checks()
 
     @member_checker.error
@@ -69,9 +70,15 @@ class CoreCog(commands.Cog):
         await msg.edit(content=':radio_button: restoring verification sessions...')
         await verification.restore_sessions(self.bot)
         await msg.edit(content=f':green_circle: restart complete!{CHANGELOG}')
-        await activity.build_activity_cache()
+
+        await general.send('-# on_ready finishing', 'mod_chat')
+        await general.send(f'-# self.member_checker.is_running() is {self.member_checker.is_running()}', 'mod_chat')
         if not self.member_checker.is_running():
+            await general.send('-# started checking', 'mod_chat')
             self.member_checker.start()
+        else:
+            await general.send('-# didnt start checking', 'mod_chat')
+        await general.send('-# on_ready is done', 'mod_chat')
 
     @commands.Cog.listener()
     async def on_command_error(self, ctx: commands.Context, error: Exception):

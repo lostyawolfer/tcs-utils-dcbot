@@ -196,7 +196,7 @@ async def run_activity_checks() -> None:
     Marks members inactive if they haven't spoken in 6 days.
     Removes availability if they haven't been active in 1.5 hours.
     """
-    await send('-# doing activity checks (ill remove this msg later i just wanna see if it actually does them)', 'mod_chat')
+    await send('-# yep im in the function', 'mod_chat')
     guild = bot.get_guild(config.TARGET_GUILD)
     now = int(discord.utils.utcnow().timestamp())
     cutoff_6d = now - (6 * 24 * 60 * 60)
