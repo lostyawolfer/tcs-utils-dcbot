@@ -197,7 +197,7 @@ async def all_warns(ctx):
         if total_characters + len(message) > max_total_characters:
             break
 
-        messages.append(await ctx.send(message))
+        messages.append(await ctx.send(message, allowed_mentions=discord.AllowedMentions.none()))
         total_characters += len(message)
     return messages
 
