@@ -223,7 +223,7 @@ class ServerEventsCog(commands.Cog):
                             await general.send(
                                 config.message(
                                     'unavailable_auto',
-                                    name=after.mention,
+                                    mention=after.mention,
                                     available_count=general.emojify(str(available_people), 'b'),
                                 ),
                                 pings=discord.AllowedMentions.none(),

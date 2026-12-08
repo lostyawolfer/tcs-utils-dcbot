@@ -49,10 +49,10 @@ _messages = {
     "available": [f"{emoji['available']} **{{name}}** is now available {{available_count}}"],
     "available_ping": [f"{emoji['available']} **{{name}}** is now available {{available_count}} *<@&{roles['available']}>*"],
 
-    "unavailable": [f"{emoji['unavailable']} **{{name}}** is no longer available {{available_count}}"],
-    "unavailable_ping": [f"{emoji['unavailable']} **{{name}}** is no longer available {{available_count}} *(we still have 8 tho)*"],
-    "unavailable_auto": [f"{emoji['unavailable']} **{{name}}** was marked unavailable by mods {{available_count}}"],
-    "unavailable_auto_bot": [f"{emoji['unavailable']} **{{name}}** was marked unavailable (no activity in past 1.5 hrs) {{available_count}}"],
+    "unavailable": [f"{emoji['unavailable']} **{{mention}}** is no longer available {{available_count}}"],
+    "unavailable_ping": [f"{emoji['unavailable']} **{{mention}}** is no longer available {{available_count}} *(we still have 8 tho)*"],
+    "unavailable_auto": [f"{emoji['unavailable']} **{{mention}}** was marked unavailable by mods {{available_count}}"],
+    "unavailable_auto_bot": [f"{emoji['unavailable']} **{{mention}}** was marked unavailable (no activity in past 1.5 hrs) {{available_count}}"],
 
     "inactive": [f"{emoji['inactive']} {{mention}} didn't send a single message in chat in the past 6 days so marked inactive automatically"],
     "inactive_mods": [f"{emoji['inactive']} mods marked {{mention}} inactive"],

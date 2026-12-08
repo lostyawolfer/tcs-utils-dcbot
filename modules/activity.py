@@ -61,7 +61,7 @@ async def add_availability(rs: RoleSession, member: discord.Member) -> None:
             await send(
                 config.message(
                     'available_ping',
-                    name=member.mention,
+                    mention=member.mention,
                     available_count=emojify(str(available_people), 'b'),
                 ),
                 pings=AllowedMentions(users=False, roles=True),
@@ -70,7 +70,7 @@ async def add_availability(rs: RoleSession, member: discord.Member) -> None:
             await send(
                 config.message(
                     'available',
-                    name=member.mention,
+                    mention=member.mention,
                     available_count=emojify(str(available_people), 'b'),
                 ),
                 pings=AllowedMentions.none(),
@@ -97,7 +97,7 @@ async def remove_availability(rs: RoleSession, member: discord.Member) -> None:
         await send(
             config.message(
                 'unavailable',
-                name=member.mention,
+                mention=member.mention,
                 available_count=emojify(str(available_people), 'b'),
             ),
             pings=AllowedMentions.none(),
@@ -228,14 +228,12 @@ async def run_activity_checks() -> None:
                     availability_msg = await ch.fetch_message(config.channels['availability_message'])
                 rs.remove('available')
                 await availability_msg.remove_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'), m)
-                
 
             if needs_inactive:
+                bot_inactive_pending.add(m.id)
                 rs.add('inactive')
                 rs.remove('person')
-                
 
-    
     await general.update_status()
     
 
