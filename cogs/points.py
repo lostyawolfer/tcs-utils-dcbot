@@ -4,6 +4,7 @@ import logging
 import time
 
 import discord
+from discord import mentions
 from discord.ext import commands
 
 from database.controller import Members
@@ -99,17 +100,29 @@ async def stat_checker(ctx, member: discord.Member = None):
 
     badge_strip = format_badge_strip(member.guild, challenges)
 
+
     title = f"# {member.mention}'s profile"
     if worn_challenge:
         title += (" " + get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"]))
 
-    response_lines = [
-        title,
-        badge_strip or "*no badges yet*",
-        f"total life savings: **`{total_points} pts`**",
-        f"leaderboard position: {position_info}",
-        "## __top-3 hardest__"
-    ]
+    response_lines = [title]
+
+    first_appearance_at = Members.get_first_appearance_at(member.id)
+    if first_appearance_at is not None:
+        response_lines.append(f"-# first appearance: **<t:{first_appearance_at}:f> _<t:{first_appearance_at}:R>_**")
+    else:
+        response_lines.append(f"-# first appearance: *never")
+    last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
+    response_lines.append(f"-# messages last month: `{format_number(last_month_messages)}`")
+    response_lines.append("")
+
+
+    response_lines.append(badge_strip or "*no badges yet*")
+    response_lines.append(f"total life savings: **`{total_points} pts`**")
+    response_lines.append("")
+    response_lines.append(f"leaderboard position: {position_info}")
+    response_lines.append("")
+    response_lines.append(f"## __top-3 hardest__")
 
     if challenges:
         for index, challenge in enumerate(challenges[:3], start=1):
@@ -129,48 +142,46 @@ async def stat_checker(ctx, member: discord.Member = None):
             f"*`{worn_challenge['points']} pts`*"
         )
 
-    response_lines.extend(
-        [
-            f"-# total badges: **{len(challenges)}**",
-            "## __activity__",
-        ]
-    )
+    response_lines.extend([f"-# total badges: **{len(challenges)}**"])
 
     total_messages = Members.get_message_count(member.id)
-    last_month_messages = Members.get_message_count(
-        member.id,
-        int(time.time()) - SECONDS_PER_MONTH,
-    )
+    last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
     last_message_at = Members.get_last_message_at(member.id)
     first_appearance_at = Members.get_first_appearance_at(member.id)
 
-    response_lines.extend(
-        [
-            f"total messages: **`{format_number(total_messages)}`**",
-            "messages last month: "
-            f"`{format_number(last_month_messages)}`",
-        ]
-    )
+    # response_lines.extend(
+    #     [
+    #         #f"total messages: **`{format_number(total_messages)}`**",
+    #         f"messages last month: `{format_number(last_month_messages)}`",
+    #     ]
+    # )
 
-    if last_message_at is not None:
-        response_lines.append(
-            f"last active: **<t:{last_message_at}:f> "
-            f"_<t:{last_message_at}:R>_**"
-        )
-    else:
-        response_lines.append("last active: *never*")
+    # if last_message_at is not None:
+    #     response_lines.append(
+    #         f"last active: **<t:{last_message_at}:f> _<t:{last_message_at}:R>_**"
+    #     )
+    # else:
+    #     response_lines.append("last active: *never*")
 
-    if first_appearance_at is not None:
-        response_lines.append(
-            f"-# first appearance: **<t:{first_appearance_at}:f> "
-            f"_<t:{first_appearance_at}:R>_**"
-        )
+
 
     await ctx.send(
         "\n".join(response_lines),
         allowed_mentions=discord.AllowedMentions.none(),
     )
 
+
+async def activity_checker(ctx, member: discord.Member = None):
+    if not member:
+        return ctx.send('u didnt specify who to check')
+    total_messages = Members.get_message_count(member.id)
+    last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
+    last_message_at = Members.get_last_message_at(member.id)
+    first_appearance_at = Members.get_first_appearance_at(member.id)
+    return ctx.send(f'## {member.mention}\'s activity\n- **first joined:** <t:{first_appearance_at}:f> or <t:{first_appearance_at}:R>\n'
+                    f'- **last active:** <t:{last_message_at}:f> or <t:{last_message_at}:R>\n'
+                    f'- **total messages:** {format_number(total_messages)}\n'
+                    f'- **messages last month:** {format_number(last_month_messages)}\n')
 
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
@@ -180,6 +191,14 @@ class PointsCog(commands.Cog):
     @general.try_bot_perms
     async def points(self, ctx, member: discord.Member = None):
         await stat_checker(ctx, member)
+
+    @commands.command()
+    @general.try_bot_perms
+    @general.has_perms("moderate_members")
+    async def activity(self, ctx, member: discord.Member = None):
+        await activity_checker(ctx, member)
+
+
 
 
 async def setup(bot: commands.Bot):

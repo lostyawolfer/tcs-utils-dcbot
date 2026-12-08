@@ -5,6 +5,8 @@ import discord
 from modules import config
 from modules.role_management import RoleSession
 
+from collections import defaultdict
+
 from database.controller import Members as DBMembers
 from database.controller import Warns as DBWarns
 
@@ -114,6 +116,25 @@ async def warn(ctx, member: discord.Member, reason: str = None):
                 else ""
             )
         )
+
+async def all_warns(ctx):
+    rows = DBWarns.get_all_warns()
+    grouped = defaultdict(list)
+    for row in rows:
+        grouped[row["user_id"]].append(row)
+    grouped = dict(grouped)
+    text_lines = ['# all warns']
+    for user_id, warns in grouped.items():
+        text_lines.append(f'## <@{user_id}>')
+        for warn in warns:
+            (warn_id, user_id, moderator_id, message_id, channel_id, warned_at, warn_reason) = warn
+            reason = warn_reason or "*no reason provided*"
+            if len(reason) > 50:
+                reason = f"{reason[:47]}..."
+            jump_url = f"https://discord.com/channels/{ctx.guild.id}/{channel_id}/{message_id}"
+            text_lines.append(f'- `id {warn_id}` - by <@{moderator_id}> for \"{reason}\" at <t:{warned_at}:d> *([jump to warn]({jump_url}))*')
+    text = '\n'.join(text_lines)
+    return ctx.send(text)
 
 async def unwarn(ctx, member: discord.Member, warn_id: int):
     DBWarns.unwarn(user_id=member.id, warn_id=warn_id)

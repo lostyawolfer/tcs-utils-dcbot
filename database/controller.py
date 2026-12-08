@@ -149,3 +149,9 @@ class Warns:
         args = user_id,
         return do_cmd_fetchall(cmd, args, cur)
 
+    @staticmethod
+    def get_all_warns(*, cur: sqlite3.Cursor = None):
+        cmd = 'SELECT * FROM warns ORDER BY warned_at, id'
+        args = ()
+        return do_cmd_fetchall(cmd, args, cur)
+

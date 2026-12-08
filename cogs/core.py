@@ -16,14 +16,15 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.0-5'
+VERSION = 'v6.2.1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ - part 1
 -# {VERSION}
-hotfix 5
-- fixed warns NOT CHECKING PERMS CPC
-- added unwarn
+- changed .pts a bit, removed some activity stuff
+- added "all_warns" (or "allwarns") command for mods
+- added "activity @member" command for mods
+- fixed some stuff in mod chat
 """
 
 
@@ -40,7 +41,6 @@ class CoreCog(commands.Cog):
 
     @tasks.loop(minutes=45)
     async def member_checker(self):
-        await activity.check_all_members()
         await activity.run_activity_checks()
 
     @member_checker.error
@@ -134,7 +134,7 @@ class CoreCog(commands.Cog):
     @general.try_bot_perms
     @general.has_perms('owner')
     async def update(self, ctx):
-        await ctx.send(':radio_button: pulling from git...')
+        msg = await ctx.send(':radio_button: pulling from git...')
         try:
             result = subprocess.run(
                 ['git', 'pull'],
@@ -148,14 +148,14 @@ class CoreCog(commands.Cog):
             text = ''
             for line in res:
                 text = f'{text}\n-# {line}'
-            await ctx.send(content=f':radio_button: pulled from git!{text}')
+            await msg.edit(content=f':radio_button: pulled from git!{text}')
 
             # Refresh dependencies before restarting. Uses sys.executable so we
             # always hit the same venv the bot is currently running in. pip is
             # fast when everything is already at the pinned version; skipping
             # this can leave the bot in an uninstallable state after a
             # requirements.txt change.
-            await ctx.send(content=':radio_button: syncing dependencies...')
+            await msg.edit(content=f':radio_button: syncing dependencies...{text}')
             pip_result = subprocess.run(
                 [sys.executable, '-m', 'pip', 'install', '-r', 'requirements.txt', '--quiet'],
                 capture_output=True,
@@ -170,9 +170,9 @@ class CoreCog(commands.Cog):
                         f'```{err_tail}```'
                     )
                 )
-            await ctx.send(content=':radio_button: dependencies in sync!')
+            await msg.edit(content=f':radio_button: dependencies in sync!{text}')
 
-            await ctx.send(content=':radio_button: restarting bot...')
+            await msg.edit(content=f':radio_button: restarting...{text}')
             subprocess.Popen(['systemctl', 'restart', '--user', 'tcs-utils-dcbot'])
 
         except subprocess.TimeoutExpired:

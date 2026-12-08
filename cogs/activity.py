@@ -71,11 +71,7 @@ class ActivityCog(commands.Cog):
                 messages.append(config.message(
                     info['join_msg'],
                     member=member.mention,
-                    count=general.emojify(
-                        str(len(after.channel.members)),
-                        info['color'],
-                    ),
-                ))
+                    count=general.emojify(str(len(after.channel.members)), info['color'])))
                 rs.add(info['in_vc'])
 
             # stage
@@ -97,7 +93,7 @@ class ActivityCog(commands.Cog):
                 if before.channel == mod_vc:
                     mod_messages.append(config.message('leave_vc_mod', member=member.mention, count=general.emojify(str(len(before.channel.members)), 'y')))
                 if after.channel == mod_vc:
-                    mod_messages.append(config.message('join_vc_mod', member=member.mention, count=general.emojify(str(len(before.channel.members)), 'y')))
+                    mod_messages.append(config.message('join_vc_mod', member=member.mention, count=general.emojify(str(len(after.channel.members)), 'y')))
 
         if messages:
             await member.guild.get_channel(config.channels['chat']).send('\n'.join(messages),
@@ -120,7 +116,6 @@ class ActivityCog(commands.Cog):
         """
         if payload.user_id == self.bot.user.id:
             return
-        activity.update_cache(payload.user_id)
         guild = self.bot.get_guild(payload.guild_id)
         member = guild.get_member(payload.user_id)
         if not member or member.bot:

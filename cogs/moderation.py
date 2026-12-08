@@ -3,6 +3,7 @@ import asyncio
 import logging
 
 import discord
+from discord import activity
 from discord.ext import commands
 from discord.ui import View, button
 
@@ -177,15 +178,7 @@ class ModerationCog(commands.Cog):
 
         entries = []
         for index, warn in enumerate(warns, 1):
-            (
-                warn_id,
-                user_id,
-                moderator_id,
-                message_id,
-                channel_id,
-                warned_at,
-                warn_reason,
-            ) = warn
+            (warn_id, user_id, moderator_id, message_id, channel_id, warned_at, warn_reason) = warn
 
             reason = warn_reason or "*no reason provided*"
             if len(reason) > 600:
@@ -211,6 +204,12 @@ class ModerationCog(commands.Cog):
                 output += f"\n{entry}"
 
         return await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
+
+    @commands.command(aliases=["allwarns"])
+    @general.try_bot_perms
+    @general.has_perms("moderate_members")
+    async def all_warns(self, ctx):
+        await moderation.all_warns(ctx)
 
     @commands.command()
     @general.try_bot_perms
@@ -319,6 +318,8 @@ class ModerationCog(commands.Cog):
                 await asyncio.sleep(1)
 
             return await timed_delete_msg(res_msg, f'deleted {total_deleted} messages', 10)
+
+
 
 
 async def setup(bot: commands.Bot):

@@ -196,6 +196,7 @@ async def run_activity_checks() -> None:
     Marks members inactive if they haven't spoken in 6 days.
     Removes availability if they haven't been active in 1.5 hours.
     """
+    await send('-# doing activity checks (ill remove this msg later i just wanna see if it actually does them)', 'mod_chat')
     guild = bot.get_guild(config.TARGET_GUILD)
     now = int(discord.utils.utcnow().timestamp())
     cutoff_6d = now - (6 * 24 * 60 * 60)
@@ -209,14 +210,8 @@ async def run_activity_checks() -> None:
 
         last_ts = DBMembers.get_last_message_at(m.id)
         needs_inactive = (
-            not general.has_role(m, config.roles['inactive'])
-            and not general.has_role(m, config.roles['explained_inactive'])
-            and last_ts < cutoff_6d
-        )
-        needs_unavail = (
-            general.has_role(m, config.roles['available'])
-            and last_ts < cutoff_1h
-        )
+            not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive'])and last_ts < cutoff_6d)
+        needs_unavail = (general.has_role(m, config.roles['available']) and last_ts < cutoff_1h)
 
         if not needs_inactive and not needs_unavail:
             continue
@@ -226,17 +221,9 @@ async def run_activity_checks() -> None:
                 bot_unavailable_pending.add(m.id)
                 if not availability_msg:
                     ch = guild.get_channel(config.channels['availability'])
-                    availability_msg = await ch.fetch_message(
-                        config.channels['availability_message']
-                    )
+                    availability_msg = await ch.fetch_message(config.channels['availability_message'])
                 rs.remove('available')
-                await availability_msg.remove_reaction(
-                    discord.PartialEmoji(
-                        id=config.channels['availability_reaction'],
-                        name='available',
-                    ),
-                    m,
-                )
+                await availability_msg.remove_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'), m)
                 await general.send(
                     config.message('unavailable_auto_bot', name=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
                                    pings=discord.AllowedMentions.none())
