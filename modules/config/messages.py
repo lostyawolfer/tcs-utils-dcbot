@@ -46,8 +46,8 @@ _messages = {
     "spoiler_add": [f"{emoji['join']} {{mention}} joined the spoilers channel"],
     "spoiler_remove": [f"{emoji['kick']} {{mention}} is no longer in the spoilers channel"],
 
-    "available": [f"{emoji['available']} **{{name}}** is now available {{available_count}}"],
-    "available_ping": [f"{emoji['available']} **{{name}}** is now available {{available_count}} *<@&{roles['available']}>*"],
+    "available": [f"{emoji['available']} **{{mention}}** is now available {{available_count}}"],
+    "available_ping": [f"{emoji['available']} **{{mention}}** is now available {{available_count}} *<@&{roles['available']}>*"],
 
     "unavailable": [f"{emoji['unavailable']} **{{mention}}** is no longer available {{available_count}}"],
     "unavailable_ping": [f"{emoji['unavailable']} **{{mention}}** is no longer available {{available_count}} *(we still have 8 tho)*"],
