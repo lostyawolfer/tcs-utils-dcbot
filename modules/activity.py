@@ -252,8 +252,10 @@ async def run_activity_checks() -> None:
                     print('inactive message sent')
                 except asyncio.TimeoutError:
                     print('! INACTIVE MESSAGE TIMED OUT')
-                except Exception:
-                    print('! failed to send inactive message??')
+                except Exception as e:
+                    print('! failed to send inactive message?? read below')
+                    print(f'{e}')
+                    await asyncio.sleep(10)
                 rs.add('inactive')
                 print('rs.add inactive')
                 rs.remove('person')
