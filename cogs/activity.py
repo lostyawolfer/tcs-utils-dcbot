@@ -116,7 +116,7 @@ class ActivityCog(commands.Cog):
         """
         if payload.user_id == self.bot.user.id:
             return
-        if member.id in modules.activity.user_unavailable_pending:
+        if payload.user_id in modules.activity.user_unavailable_pending:
             return
         guild = self.bot.get_guild(payload.guild_id)
         member = guild.get_member(payload.user_id)
