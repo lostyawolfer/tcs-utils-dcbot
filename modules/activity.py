@@ -228,13 +228,9 @@ async def run_activity_checks() -> None:
                     availability_msg = await ch.fetch_message(config.channels['availability_message'])
                 rs.remove('available')
                 await availability_msg.remove_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'), m)
-                await general.send(config.message('unavailable_auto_bot', mention=m.mention, available_count=emojify(str(await count_available(guild)), 'b')),
-                                   pings=discord.AllowedMentions.none())
                 
 
             if needs_inactive:
-                await general.send(config.message('inactive', mention=m.mention), pings=discord.AllowedMentions.none())
-                await asyncio.sleep(10)
                 rs.add('inactive')
                 rs.remove('person')
                 

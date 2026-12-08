@@ -182,7 +182,7 @@ class ServerEventsCog(commands.Cog):
                     elif role.id == config.roles['inactive']:
                         if after.id in activity.bot_inactive_pending:
                             activity.bot_inactive_pending.discard(after.id)
-                            # message already sent by run_activity_checks
+                            await general.send(config.message('inactive', mention=after.mention), pings=discord.AllowedMentions.none())
                         else:
                             await general.send(config.message('inactive_mods', mention=after.mention))
                     elif role.id == config.roles['explained_inactive']:
@@ -212,7 +212,8 @@ class ServerEventsCog(commands.Cog):
                     elif role.id == config.roles['available']:
                         if after.id in activity.bot_unavailable_pending:
                             activity.bot_unavailable_pending.discard(after.id)
-                            # message already sent by run_activity_checks
+                            await general.send(config.message('unavailable_auto_bot', mention=after.mention, available_count=general.emojify(str(await general.count_available(after.guild)), 'b')),
+                                               pings=discord.AllowedMentions.none())
                         elif after.id in activity.user_unavailable_pending:
                             activity.user_unavailable_pending.discard(after.id)
                             # message already sent by remove_availability
