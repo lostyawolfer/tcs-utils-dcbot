@@ -134,7 +134,7 @@ async def all_warns(ctx):
             jump_url = f"https://discord.com/channels/{ctx.guild.id}/{channel_id}/{message_id}"
             text_lines.append(f'- `id {warn_id}` - by <@{moderator_id}> for \"{reason}\" at <t:{warned_at}:d> *([jump to warn]({jump_url}))*')
     text = '\n'.join(text_lines)
-    return ctx.send(text)
+    return await ctx.send(text)
 
 async def unwarn(ctx, member: discord.Member, warn_id: int):
     DBWarns.unwarn(user_id=member.id, warn_id=warn_id)
