@@ -122,7 +122,7 @@ from collections import defaultdict
 
 async def all_warns(ctx):
     page_content_limit = 1800  # Leaves room for the page footer.
-    max_total_characters = 10_000
+    max_total_characters = 20000
     max_pages = max_total_characters // 2000
 
     rows = DBWarns.get_all_warns()
@@ -131,10 +131,10 @@ async def all_warns(ctx):
     for row in rows:
         grouped[row[1]].append(row)
 
-    text_lines = ["# all warns"]
+    text_lines = ["# __ALL WARNS LIST__"]
 
     for user_id, warns in grouped.items():
-        text_lines.append(f"## <@{user_id}>")
+        text_lines.append(f"## warns for <@{user_id}>")
 
         for warn in warns:
             (
@@ -152,12 +152,11 @@ async def all_warns(ctx):
                 reason = f"{reason[:47]}..."
 
             jump_url = (
-                f"https://discord.com/channels/{ctx.guild.id}/"
-                f"{channel_id}/{message_id}"
+                f"https://discord.com/channels/{ctx.guild.id}/{channel_id}/{message_id}"
             )
 
             text_lines.append(
-                f"- `id {warn_id}` - by <@{moderator_id}> "
+                f"> `id {warn_id}` - by <@{moderator_id}> "
                 f'for "{reason}" at <t:{warned_at}:d> '
                 f"*([jump to warn]({jump_url}))*"
             )
@@ -185,13 +184,14 @@ async def all_warns(ctx):
     total_characters = 0
 
     for page_number, page in enumerate(pages_to_send, start=1):
-        footer = f"\n\n*Page {page_number}/{len(pages_to_send)}"
+        #footer = f"\n\n*Page {page_number}/{len(pages_to_send)}"
 
-        if was_truncated and page_number == len(pages_to_send):
-            footer += " — further output omitted; 10,000-character limit reached"
+        #if was_truncated and page_number == len(pages_to_send):
+            #footer += " — further output omitted; 10,000-character limit reached"
 
-        footer += "*"
-        message = page + footer
+        #footer += "*"
+        #message = page + footer
+        message = page
 
         # Defensive check in case the limits above are changed later.
         if total_characters + len(message) > max_total_characters:
