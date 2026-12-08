@@ -254,7 +254,7 @@ async def run_activity_checks() -> None:
                     print('! INACTIVE MESSAGE TIMED OUT')
                 except Exception as e:
                     print('! failed to send inactive message?? read below')
-                    print(str(e.__traceback__))
+                    print(f'{e}\n\n{e.__traceback__.tb_next}\n{e.__traceback__.tb_frame}\n{e.__traceback__.tb_lasti}\n{e.__traceback__.tb_lineno}')
                     await asyncio.sleep(10)
                 rs.add('inactive')
                 print('rs.add inactive')
