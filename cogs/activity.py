@@ -117,7 +117,7 @@ class ActivityCog(commands.Cog):
         """
         if payload.user_id == self.bot.user.id:
             return
-        if payload.user_id in modules.activity.user_unavailable_pending:
+        if payload.user_id in modules.activity.user_unavailable_pending or payload.user_id in modules.activity.bot_unavailable_pending:
             available_people = await count_available(guild)
             if available_people == 0:
                 msg = await member.guild.get_channel(
