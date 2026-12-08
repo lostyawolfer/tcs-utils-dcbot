@@ -120,6 +120,9 @@ async def remove_availability(rs: RoleSession, member: discord.Member) -> None:
 
 
 async def availability_check(rs: RoleSession, member: discord.Member) -> None:
+    if member.id in user_unavailable_pending:
+        return
+
     channel = member.guild.get_channel(config.channels['availability'])
     try:
         msg = await channel.fetch_message(config.channels['availability_message'])
@@ -223,10 +226,10 @@ async def run_activity_checks() -> None:
         async with RoleSession(m) as rs:
             if needs_unavail:
                 bot_unavailable_pending.add(m.id)
+                rs.remove('available')
                 if not availability_msg:
                     ch = guild.get_channel(config.channels['availability'])
                     availability_msg = await ch.fetch_message(config.channels['availability_message'])
-                rs.remove('available')
                 await availability_msg.remove_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'), m)
 
             if needs_inactive:
