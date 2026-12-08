@@ -112,7 +112,7 @@ _messages = {
     "name_change": [f"{emoji['edit']} {{mention}}'s name was changed from **{{old_name}}** to **{{new_name}}**"],
     "birthday": [f"{emoji['birthday']} happy birthday, {{mention}}!!"],
     "newbie": [f"{emoji['newbie']} {{mention}} is not a newbie anymore!! please applaud!!"],
-    "nuh_uh": ["https://cdn.discordapp.com/attachments/715528165132599337/1442162843452440777/nuh-uh-3d-thumbnail-url-7g84og.png?ex=69246e4f&is=69231ccf&hm=b1bf1bb44ee89017d8404d35a1b0812eef3c6dc29a870ef3a8fefaa96fc7353e&",],
+    "nuh_uh": ["https://cdn.discordapp.com/attachments/1021819577329528874/1579902587115675709/image.png?ex=6b198671&is=6b1834f1&hm=ad4f7c8a1b75cbedefdcb55e9773f30ce517ea0709bdb334e7a833f15cbaa25c&"],
     "bot_doesnt_have_perms": ["https://cdn.discordapp.com/attachments/715528165132599337/1442288380766457977/artworks-000519533403-ovb003-t1080x1080.png?ex=6924e33a&is=692391ba&hm=1ce891ca81be59241658390d96198e442226d78d4b4c7e708a28f5355f6ac5bb&"],
     "wip": ["https://media.discordapp.net/attachments/715528165132599337/1450116115190513795/pug-dog-constructor-safety-helmet-yellow-black-work-progress-sign-wooden-pole-isolated-white-background-92995840.png?ex=69415d5f&is=69400bdf&hm=95a383c0b59ff99f483df65c5ab5d0b44e8628c786b847e75246b557447eb0fb&=&format=webp&quality=lossless"],
     "channel_lock": ["🔒 channel was locked"],
