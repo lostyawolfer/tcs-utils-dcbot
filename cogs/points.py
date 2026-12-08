@@ -118,8 +118,8 @@ async def stat_checker(ctx, member: discord.Member = None):
 
 
     response_lines.append(badge_strip or "*no badges yet*")
-    response_lines.append(f"total life savings: **`{total_points} pts`**")
     response_lines.append("")
+    response_lines.append(f"total life savings: **`{total_points} pts`**")
     response_lines.append(f"leaderboard position: {position_info}")
     response_lines.append("")
     response_lines.append(f"## __top-3 hardest__")

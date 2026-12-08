@@ -16,15 +16,12 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.1'
+VERSION = 'v6.2.1-1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ - part 1
 -# {VERSION}
-- changed .pts a bit, removed some activity stuff
-- added "all_warns" (or "allwarns") command for mods
-- added "activity @member" command for mods
-- fixed some stuff in mod chat
+- minor .pts update
 """
 
 
