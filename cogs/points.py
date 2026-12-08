@@ -4,7 +4,7 @@ import logging
 import time
 
 import discord
-from discord import mentions
+from discord import mentions, AllowedMentions
 from discord.ext import commands
 
 from database.controller import Members
@@ -175,7 +175,7 @@ async def activity_checker(ctx, member: discord.Member = None):
     return await ctx.send(f'## {member.mention}\'s activity\n- **first joined:** <t:{first_appearance_at}:f> or <t:{first_appearance_at}:R>\n'
                     f'- **last active:** <t:{last_message_at}:f> or <t:{last_message_at}:R>\n'
                     f'- **total messages:** `{format_number(total_messages)}`\n'
-                    f'- **messages last month:** `{format_number(last_month_messages)}`\n')
+                    f'- **messages last month:** `{format_number(last_month_messages)}`\n', allowed_mentions=discord.AllowedMentions.none())
 
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
