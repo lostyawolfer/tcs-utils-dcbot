@@ -4,6 +4,7 @@ import logging
 import discord
 from discord.ext import commands
 
+import modules
 from modules import activity, config, general
 from modules.general import send_timed_delete_msg
 from modules.role_management import RoleSession
