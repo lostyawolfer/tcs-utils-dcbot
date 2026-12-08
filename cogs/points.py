@@ -56,23 +56,17 @@ def format_number(number: int) -> str:
 
 
 def format_badge_strip(guild: discord.Guild, challenges: list[dict]) -> str:
-    emojis = [
-        get_challenge_emoji(
-            guild,
-            challenge["name"],
-            challenge["points"],
-        )
-        for challenge in challenges
-    ]
+    challenges = sorted(challenges, key=lambda challenge: "legacy" in challenge["name"].casefold())
+    emojis = [get_challenge_emoji(guild, challenge["name"], challenge["points"]) for challenge in challenges]
 
     if len(emojis) > 25:
-        hidden_count = len(emojis) - 25
+        #hidden_count = len(emojis) - 25
         emojis = (emojis[:13] + [f"(...)"] + emojis[-13:])
 
     lines = []
     for start in range(0, len(emojis), 9):
         line_number = start // 9 + 1
-        indent = "   " if line_number % 2 == 0 else ""
+        indent = "       " if line_number % 2 == 0 else "    "
         lines.append(indent + " ".join(emojis[start : start + 9]))
 
     return "\n".join(lines)

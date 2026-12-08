@@ -117,24 +117,89 @@ async def warn(ctx, member: discord.Member, reason: str = None):
             )
         )
 
+from collections import defaultdict
+
+
 async def all_warns(ctx):
+    page_content_limit = 1800  # Leaves room for the page footer.
+    max_total_characters = 10_000
+    max_pages = max_total_characters // 2000
+
     rows = DBWarns.get_all_warns()
     grouped = defaultdict(list)
+
     for row in rows:
         grouped[row[1]].append(row)
-    grouped = dict(grouped)
-    text_lines = ['# all warns']
+
+    text_lines = ["# all warns"]
+
     for user_id, warns in grouped.items():
-        text_lines.append(f'## <@{user_id}>')
+        text_lines.append(f"## <@{user_id}>")
+
         for warn in warns:
-            (warn_id, user_id, moderator_id, message_id, channel_id, warned_at, warn_reason) = warn
+            (
+                warn_id,
+                user_id,
+                moderator_id,
+                message_id,
+                channel_id,
+                warned_at,
+                warn_reason,
+            ) = warn
+
             reason = warn_reason or "*no reason provided*"
             if len(reason) > 50:
                 reason = f"{reason[:47]}..."
-            jump_url = f"https://discord.com/channels/{ctx.guild.id}/{channel_id}/{message_id}"
-            text_lines.append(f'- `id {warn_id}` - by <@{moderator_id}> for \"{reason}\" at <t:{warned_at}:d> *([jump to warn]({jump_url}))*')
-    text = '\n'.join(text_lines)
-    return await ctx.send(text)
+
+            jump_url = (
+                f"https://discord.com/channels/{ctx.guild.id}/"
+                f"{channel_id}/{message_id}"
+            )
+
+            text_lines.append(
+                f"- `id {warn_id}` - by <@{moderator_id}> "
+                f'for "{reason}" at <t:{warned_at}:d> '
+                f"*([jump to warn]({jump_url}))*"
+            )
+
+    # Build pages without splitting individual lines.
+    pages = []
+    current_page = ""
+
+    for line in text_lines:
+        candidate = f"{current_page}\n{line}" if current_page else line
+
+        if current_page and len(candidate) > page_content_limit:
+            pages.append(current_page)
+            current_page = line
+        else:
+            current_page = candidate
+
+    if current_page:
+        pages.append(current_page)
+
+    was_truncated = len(pages) > max_pages
+    pages_to_send = pages[:max_pages]
+
+    messages = []
+    total_characters = 0
+
+    for page_number, page in enumerate(pages_to_send, start=1):
+        footer = f"\n\n*Page {page_number}/{len(pages_to_send)}"
+
+        if was_truncated and page_number == len(pages_to_send):
+            footer += " — further output omitted; 10,000-character limit reached"
+
+        footer += "*"
+        message = page + footer
+
+        # Defensive check in case the limits above are changed later.
+        if total_characters + len(message) > max_total_characters:
+            break
+
+        messages.append(await ctx.send(message))
+        total_characters += len(message)
+    return messages
 
 async def unwarn(ctx, member: discord.Member, warn_id: int):
     DBWarns.unwarn(user_id=member.id, warn_id=warn_id)
