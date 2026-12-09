@@ -261,7 +261,7 @@ class ServerEventsCog(commands.Cog):
                 await general.send(f':information_source:<:join:1436503008924926052> {member.mention} ({member.display_name}) joined the server\n-# reminder to set their nickname to roblox display name', 'mod_chat')
 
                 DBMembers.add_member(member.id)
-                DBMembers.add_message(join_msg.id, 0, member, int(join_msg.created_at.timestamp()))
+                DBMembers.add_message(join_msg.id, 0, member.id, int(join_msg.created_at.timestamp()))
 
                 for role in config.roles['new_people']:
                     rs.add(role)
