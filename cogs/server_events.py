@@ -368,7 +368,7 @@ class ServerEventsCog(commands.Cog):
                 pattern = r'^\#\# :speech_balloon: dm from <@!?(\d+)>'
                 match = re.match(pattern, message.reference.resolved.content)
                 if match:
-                    member_id = int(match.group(1)[2:][:-1])
+                    member_id = int(match.group(1))
                     member = self.bot.get_user(member_id)
                     await member.send(f'## :star: a mod responded\n\n-# ---------------------\n\n{message.content}')
                     await message.channel.send(f'-# *your message has been forwarded to {member.mention}*', allowed_mentions=discord.AllowedMentions.none())

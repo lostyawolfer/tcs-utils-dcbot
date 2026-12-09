@@ -16,12 +16,12 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.2'
+VERSION = 'v6.2.2-1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- fixed a very obvious mistake how the hell did i even make it
+- fix modmail moderator responses (hopefully)
 """
 
 
