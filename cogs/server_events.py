@@ -355,7 +355,7 @@ class ServerEventsCog(commands.Cog):
             return
 
         if not message.guild:
-            await general.send(f'## :speech_balloon: dm from {message.author.mention}\n-# ({message.author.display_name})\n-# *the sender will see replies to this message*\n-# ---------------------\n{message.content}', 'mod_chat')
+            await general.send(f'## :speech_balloon: dm from {message.author.mention}\n-# ({self.bot.get_guild(TARGET_GUILD).get_member(message.author.id).display_name}) 〃 the sender will see replies to this message*\n-# ---------------------\n{message.content}', 'mod_chat')
             await message.channel.send('-# *your message has been forwarded to mod chat*\n-# *reminder to not abuse the modmail system for flood. thank you!*')
             return
 
