@@ -251,20 +251,34 @@ class ServerEventsCog(commands.Cog):
                 await general.send(config.message('join_bot', mention=member.mention))
                 rs.add('bot')
             else:
+                now = int(discord.utils.utcnow().timestamp())
+                cutoff_6d = now - (6 * 24 * 60 * 60)
+                first_join = DBMembers.get_first_appearance_at(member.id)
+
                 join_msg = await general.send(config.message('join', mention=member.mention))
-                await general.send(msg='-# **read below for just a quick tour around :3**\n'
-                                        '-# - please read <#1442604555798974485> and <#1455010906818871459>! they\'re very important!\n'
-                                        '-# - grab <#1434653852367585300> when you are ready to play! (don\'t forget to remove it when you stop being available!)\n'
-                                        '-# - read some of the challenge channels to get started! complete challenges to get points to get higher on the <#1456353494448734331>\n'
-                                        '-# - to get the private server link, simply say "ps" in any channel, the bot will send it\n'
-                                        '-# - please respect others and remain active! unexplained long inactivity is something very frowned upon here')
-                await general.send(f':information_source:<:join:1436503008924926052> {member.mention} ({member.display_name}) joined the server\n-# reminder to set their nickname to roblox display name', 'mod_chat')
+
+                if first_join is not None:
+                    await general.send(msg='-# **read below for just a quick tour around :3**\n'
+                                            '-# - please read <#1442604555798974485> and <#1455010906818871459>! they\'re very important!\n'
+                                            '-# - grab <#1434653852367585300> when you are ready to play! (don\'t forget to remove it when you stop being available!)\n'
+                                            '-# - read some of the challenge channels to get started! complete challenges to get points to get higher on the <#1456353494448734331>\n'
+                                            '-# - to get the private server link, simply say "ps" in any channel, the bot will send it\n'
+                                            '-# - please respect others and remain active! unexplained long inactivity is something very frowned upon here')
+
+                    await general.send(f':information_source:<:join:1436503008924926052> {member.mention} ({member.display_name}) joined the server', 'mod_chat')
+                else:
+                    await general.send(msg='-# oh, you\'ve been here before! welcome back! we missed you :>')
+
+                    await general.send(f':information_source:<:join:1436503008924926052> {member.mention} ({member.display_name}) joined the server [RETURNING MEMBER - first join <t:{first_join}:f> or <t:{first_join}:R>]', 'mod_chat')
 
                 DBMembers.add_member(member.id)
                 DBMembers.add_message(join_msg.id, 0, member.id, int(join_msg.created_at.timestamp()))
 
                 for role in config.roles['new_people']:
                     rs.add(role)
+
+                if first_join and first_join < cutoff_6d:
+                    rs.remove('newbie')
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):

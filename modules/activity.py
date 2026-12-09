@@ -143,24 +143,10 @@ async def availability_check(rs: RoleSession, member: discord.Member) -> None:
         await remove_availability(rs, member)
 
 
-def check_member_join_date(member: discord.Member) -> int | None:
-    if member.guild.get_role(config.roles["newbie"]) not in member.roles:
-        return None
-
-    first_appearance_at = DBMembers.get_first_appearance_at(member.id)
-    if first_appearance_at is None:
-        return None
-
-    now = int(discord.utils.utcnow().timestamp())
-    return (now - first_appearance_at) // (24 * 60 * 60)
-
 
 async def full_check_member(rs: RoleSession, member: discord.Member) -> None:
     await availability_check(rs, member)
     await voice_check(rs, member)
-    days = check_member_join_date(member)
-    if days is not None and days > 7:
-        rs.remove('newbie')
 
 
 async def check_all_members() -> None:
@@ -239,6 +225,9 @@ async def run_activity_checks() -> None:
                 bot_inactive_pending.add(m.id)
                 rs.add('inactive')
                 rs.remove('person')
+
+            if DBMembers.get_first_appearance_at(m.id) < cutoff_6d:
+                rs.remove('newbie')
 
     await general.update_status()
     
