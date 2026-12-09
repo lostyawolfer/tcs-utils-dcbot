@@ -21,11 +21,7 @@ VERSION = 'v6.2.2'
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- fixed roles given on entrance
-- fixed newbie role being given on entrance to those who were already in the server
-- added a special message for returning members
-- fixed newbie role sticking around way longer than it should (it's now a part of the standard activity check alongside availability and inactivity)
-- changed the update name so that it's more clear on what the bot means by tcs+ lol
+- fixed a very obvious mistake how the hell did i even make it
 """
 
 

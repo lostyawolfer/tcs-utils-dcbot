@@ -257,7 +257,7 @@ class ServerEventsCog(commands.Cog):
 
                 join_msg = await general.send(config.message('join', mention=member.mention))
 
-                if first_join is not None:
+                if first_join is None:
                     await general.send(msg='-# **read below for just a quick tour around :3**\n'
                                             '-# - please read <#1442604555798974485> and <#1455010906818871459>! they\'re very important!\n'
                                             '-# - grab <#1434653852367585300> when you are ready to play! (don\'t forget to remove it when you stop being available!)\n'
