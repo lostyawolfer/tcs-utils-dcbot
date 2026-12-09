@@ -212,13 +212,13 @@ async def run_activity_checks() -> None:
     for m in guild.members:
         
         if m.bot or (m.voice and m.voice.channel):
-            print ('m.bot or m.voice - TRUE; skipping')
             continue
 
         last_ts = DBMembers.get_last_message_at(m.id)
         if last_ts is None:
             last_ts = now
-            DBMembers.add_message(0, 0, m, now)
+            DBMembers.add_message(0, 0, m.id, now)
+            print(f'{m.name} [{m.id}] did not have any messages; mocked up a 0/0 msg for them rn')
         
         needs_inactive = not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive']) and last_ts < cutoff_6d
         needs_unavail = general.has_role(m, config.roles['available']) and last_ts < cutoff_1h
