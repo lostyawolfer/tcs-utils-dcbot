@@ -355,7 +355,7 @@ class ServerEventsCog(commands.Cog):
             return
 
         if not message.guild:
-            await general.send(f'## :speech_balloon: dm from {message.author.mention}\n-# ({message.author.display_name})\n-# *the sender will see replies to this message*\n\n-# ---------------------\n\n{message.content}', 'mod_chat')
+            await general.send(f'## :speech_balloon: dm from {message.author.mention}\n-# ({message.author.display_name})\n-# *the sender will see replies to this message*\n-# ---------------------\n{message.content}', 'mod_chat')
             await message.channel.send('-# *your message has been forwarded to mod chat*\n-# *reminder to not abuse the modmail system for flood. thank you!*')
             return
 
@@ -370,7 +370,7 @@ class ServerEventsCog(commands.Cog):
                 if match:
                     member_id = int(match.group(1))
                     member = self.bot.get_user(member_id)
-                    await member.send(f'## :star: a mod responded\n\n-# ---------------------\n\n{message.content}')
+                    await member.send(f'## :star: a mod responded\n-# ---------------------\n{message.content}')
                     await message.channel.send(f'-# *your message has been forwarded to {member.mention}*', allowed_mentions=discord.AllowedMentions.none())
 
             if message.channel.id == config.channels['suggestions'] and not isinstance(message.channel, discord.Thread):
