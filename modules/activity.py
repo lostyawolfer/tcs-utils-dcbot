@@ -203,7 +203,7 @@ async def run_activity_checks() -> None:
     guild = bot.get_guild(config.TARGET_GUILD)
     now = int(discord.utils.utcnow().timestamp())
     cutoff_6d = now - (6 * 24 * 60 * 60)
-    cutoff_1h = int(now - (1.5 * 60 * 60))
+    cutoff_1h = now - (1.5 * 60 * 60)
     
 
 
@@ -216,6 +216,9 @@ async def run_activity_checks() -> None:
             continue
 
         last_ts = DBMembers.get_last_message_at(m.id)
+        if last_ts is None:
+            last_ts = now
+            DBMembers.add_message(0, 0, m, now)
         
         needs_inactive = not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive']) and last_ts < cutoff_6d
         needs_unavail = general.has_role(m, config.roles['available']) and last_ts < cutoff_1h
