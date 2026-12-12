@@ -55,21 +55,70 @@ def format_number(number: int) -> str:
     return f"{number:,}".replace(",", " ")
 
 
-def format_badge_strip(guild: discord.Guild, challenges: list[dict]) -> str:
+BADGES_PER_ROW = 9
+EMBED_DESCRIPTION_LIMIT = 4096
+
+
+def render_badge_rows(emojis: list[str]) -> str:
+    lines = []
+
+    for start in range(0, len(emojis), BADGES_PER_ROW):
+        line_number = start // BADGES_PER_ROW + 1
+        indent = "       " if line_number % 2 == 0 else "    "
+        row = emojis[start : start + BADGES_PER_ROW]
+        lines.append(indent + " ".join(row))
+
+    return "\n".join(lines)
+
+
+def format_badge_embed(guild: discord.Guild, challenges: list[dict]) -> discord.Embed:
     challenges = sorted(challenges, key=lambda challenge: "legacy" in challenge["name"].casefold())
     emojis = [get_challenge_emoji(guild, challenge["name"], challenge["points"]) for challenge in challenges]
 
-    if len(emojis) > 25:
-        #hidden_count = len(emojis) - 25
-        emojis = (emojis[:13] + [f"(...)"] + emojis[-13:])
+    description = render_badge_rows(emojis)
+    hidden_count = 0
 
-    lines = []
-    for start in range(0, len(emojis), 9):
-        line_number = start // 9 + 1
-        indent = "       " if line_number % 2 == 0 else "    "
-        lines.append(indent + " ".join(emojis[start : start + 9]))
+    if len(description) > EMBED_DESCRIPTION_LIMIT:
+        rows_before = 0
+        rows_after = 0
 
-    return "\n".join(lines)
+        def truncated_description(before: int, after: int) -> str:
+            prefix = emojis[: before * BADGES_PER_ROW + 4]
+            suffix = emojis[-(after * BADGES_PER_ROW + 4) :]
+            return render_badge_rows(prefix + ["(...)"] + suffix)
+
+        while True:
+            added_row = False
+
+            candidate = truncated_description(rows_before + 1, rows_after)
+            if len(candidate) <= EMBED_DESCRIPTION_LIMIT:
+                rows_before += 1
+                added_row = True
+
+            candidate = truncated_description(rows_before, rows_after + 1)
+            if len(candidate) <= EMBED_DESCRIPTION_LIMIT:
+                rows_after += 1
+                added_row = True
+
+            if not added_row:
+                break
+
+        description = truncated_description(rows_before, rows_after)
+        shown_count = (rows_before + rows_after) * BADGES_PER_ROW + 8
+        hidden_count = len(emojis) - shown_count
+
+    embed = discord.Embed(
+        description=description or "*no badges yet*",
+        color=discord.Color.blurple(),
+    )
+
+    if hidden_count:
+        embed.set_footer(
+            text=f"{hidden_count} badges not shown due to character limit"
+        )
+
+    return embed
+
 
 async def stat_checker(ctx, member: discord.Member = None):
     if not member:
@@ -92,7 +141,7 @@ async def stat_checker(ctx, member: discord.Member = None):
             #     position_info += f" (tied with {', '.join(tied_members)})"
             break
 
-    badge_strip = format_badge_strip(member.guild, challenges)
+    badge_embed = format_badge_embed(member.guild, challenges)
 
 
     title = f"# {member.mention}'s profile"
@@ -110,8 +159,6 @@ async def stat_checker(ctx, member: discord.Member = None):
     response_lines.append(f"-# messages last month: `{format_number(last_month_messages)}`")
     response_lines.append("")
 
-
-    response_lines.append(badge_strip or "*no badges yet*")
     response_lines.append("")
     response_lines.append(f"total life savings: **`{total_points} pts`**")
     response_lines.append(f"leaderboard position: {position_info}")
@@ -138,10 +185,10 @@ async def stat_checker(ctx, member: discord.Member = None):
 
     response_lines.extend([f"-# total badges: **{len(challenges)}**"])
 
-    total_messages = Members.get_message_count(member.id)
-    last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
-    last_message_at = Members.get_last_message_at(member.id)
-    first_appearance_at = Members.get_first_appearance_at(member.id)
+    # total_messages = Members.get_message_count(member.id)
+    # last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
+    # last_message_at = Members.get_last_message_at(member.id)
+    # first_appearance_at = Members.get_first_appearance_at(member.id)
 
     # response_lines.extend(
     #     [
@@ -158,11 +205,7 @@ async def stat_checker(ctx, member: discord.Member = None):
     #     response_lines.append("last active: *never*")
 
 
-
-    await ctx.send(
-        "\n".join(response_lines),
-        allowed_mentions=discord.AllowedMentions.none(),
-    )
+    await ctx.send("\n".join(response_lines), allowed_mentions=discord.AllowedMentions.none(), embed=badge_embed)
 
 
 async def activity_checker(ctx, member: discord.Member = None):
