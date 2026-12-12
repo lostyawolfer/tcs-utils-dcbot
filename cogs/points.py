@@ -64,9 +64,9 @@ def render_badge_rows(emojis: list[str]) -> str:
 
     for start in range(0, len(emojis), BADGES_PER_ROW):
         line_number = start // BADGES_PER_ROW + 1
-        indent = "   " if line_number % 2 == 0 else ""
+        indent = "\u200b \u200b \u200b \u200b " if line_number % 2 == 0 else ""
         row = emojis[start : start + BADGES_PER_ROW]
-        lines.append("\u200b" + indent + " ".join(row))
+        lines.append(indent + " ".join(row))
 
     return "\n".join(lines)
 
