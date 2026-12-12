@@ -16,12 +16,12 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.3'
+VERSION = 'v6.2.3-1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- make the badge strip appear as an embed in .pts, resulting in way higher character limits and less truncations
+- design fixes for .pts
 """
 
 

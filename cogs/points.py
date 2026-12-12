@@ -64,9 +64,9 @@ def render_badge_rows(emojis: list[str]) -> str:
 
     for start in range(0, len(emojis), BADGES_PER_ROW):
         line_number = start // BADGES_PER_ROW + 1
-        indent = "       " if line_number % 2 == 0 else "    "
+        indent = "   " if line_number % 2 == 0 else ""
         row = emojis[start : start + BADGES_PER_ROW]
-        lines.append(indent + " ".join(row))
+        lines.append("\u200b" + indent + " ".join(row))
 
     return "\n".join(lines)
 
@@ -159,10 +159,8 @@ async def stat_checker(ctx, member: discord.Member = None):
     response_lines.append(f"-# messages last month: `{format_number(last_month_messages)}`")
     response_lines.append("")
 
-    response_lines.append("")
     response_lines.append(f"total life savings: **`{total_points} pts`**")
     response_lines.append(f"leaderboard position: {position_info}")
-    response_lines.append("")
     response_lines.append(f"## __top-3 hardest__")
 
     if challenges:
