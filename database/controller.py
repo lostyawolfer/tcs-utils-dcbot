@@ -96,40 +96,42 @@ def create_db():
 
 
 
-        '''        CREATE TABLE IF NOT EXISTS challenges(
-            id INTEGER PRIMARY KEY,
-            upgrade_of INTEGER,
-            icon_emoji_id INTEGER,
-            icon_emoji_name TEXT,
-            name TEXT NOT NULL,
-            description TEXT,
-            points INTEGER,
-            challenge_creator_id INTEGER,
-            rule_rift INTEGER NOT NULL,
-            rule_shop INTEGER NOT NULL,
-            rule_stardust INTEGER NOT NULL,
-            rule_revives INTEGER NOT NULL,
-            rule_lotus INTEGER NOT NULL,
-            rule_glitch_fragments INTEGER NOT NULL,
-            rule_tanking INTEGER NOT NULL,
-            rule_crucifix INTEGER NOT NULL,
-            rule_hiding INTEGER NOT NULL,
-            rule_saving INTEGER NOT NULL,
-            rule_multiplayer INTEGER NOT NULL,
-            rule_admin_panel INTEGER NOT NULL,
-            extra_rule_multiplayer_minimum INTEGER,
-            extra_rule_multiplayer_maximum INTEGER,
-            extra_rule_dying TEXT,
-            extra_rules_other TEXT,
-            rng_type INTEGER,
-            rng_info TEXT,
-            how_to_prove_singleplayer TEXT,
-            how_to_prove_multiplayer TEXT,
-            
-            PRIMARY KEY(id, upgrade_type),
-            
-            FOREIGN KEY(challenge_creator_id) REFERENCES members(discord_id)
-        )'''
+        '''
+            CREATE TABLE IF NOT EXISTS challenges(
+                id INTEGER PRIMARY KEY,
+                upgrade_of INTEGER,
+                icon_emoji_id INTEGER,
+                icon_emoji_name TEXT,
+                name TEXT NOT NULL,
+                description TEXT,
+                points INTEGER,
+                challenge_creator_id INTEGER,
+                rule_rift INTEGER NOT NULL,
+                rule_shop INTEGER NOT NULL,
+                rule_stardust INTEGER NOT NULL,
+                rule_revives INTEGER NOT NULL,
+                rule_lotus INTEGER NOT NULL,
+                rule_glitch_fragments INTEGER NOT NULL,
+                rule_tanking INTEGER NOT NULL,
+                rule_crucifix INTEGER NOT NULL,
+                rule_hiding INTEGER NOT NULL,
+                rule_saving INTEGER NOT NULL,
+                rule_multiplayer INTEGER NOT NULL,
+                rule_admin_panel INTEGER NOT NULL,
+                extra_rule_multiplayer_minimum INTEGER,
+                extra_rule_multiplayer_maximum INTEGER,
+                extra_rule_dying TEXT,
+                extra_rules_other TEXT,
+                rng_type INTEGER,
+                rng_info TEXT,
+                how_to_prove_singleplayer TEXT,
+                how_to_prove_multiplayer TEXT,
+                
+                PRIMARY KEY(id, upgrade_type),
+                
+                FOREIGN KEY(challenge_creator_id) REFERENCES members(discord_id)
+            )
+        '''
 
 
 class Members:

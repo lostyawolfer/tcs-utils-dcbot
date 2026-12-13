@@ -188,7 +188,7 @@ async def run_activity_checks() -> None:
     
     guild = bot.get_guild(config.TARGET_GUILD)
     now = int(discord.utils.utcnow().timestamp())
-    cutoff_6d = now - (6 * 24 * 60 * 60)
+    cutoff_7d = now - (7 * 24 * 60 * 60)
     cutoff_1h = now - (1.5 * 60 * 60)
     
 
@@ -201,13 +201,16 @@ async def run_activity_checks() -> None:
             continue
 
         last_ts = DBMembers.get_last_message_at(m.id)
+        first_ts = DBMembers.get_first_appearance_at(m.id)
+
         if last_ts is None:
             last_ts = now
             DBMembers.add_message(0, 0, m.id, now)
             print(f'{m.name} [{m.id}] did not have any messages; mocked up a 0/0 msg for them rn')
         
-        needs_inactive = not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive']) and last_ts < cutoff_6d
+        needs_inactive = not general.has_role(m, config.roles['inactive']) and not general.has_role(m, config.roles['explained_inactive']) and last_ts < cutoff_7d
         needs_unavail = general.has_role(m, config.roles['available']) and last_ts < cutoff_1h
+        needs_remove_newbie = general.has_role(m, config.roles['newbie']) and first_ts < cutoff_7d
 
         if not needs_inactive and not needs_unavail:
             continue
@@ -226,7 +229,7 @@ async def run_activity_checks() -> None:
                 rs.add('inactive')
                 rs.remove('person')
 
-            if DBMembers.get_first_appearance_at(m.id) < cutoff_6d:
+            if needs_remove_newbie:
                 rs.remove('newbie')
 
     await general.update_status()

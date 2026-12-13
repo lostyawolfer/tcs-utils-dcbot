@@ -23,7 +23,7 @@ CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
 - some internal stuff preparation for rttcs+p1 step 2
-- added an owner-only direct full access to the database
+- newbie fix?
 """
 
 
