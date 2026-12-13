@@ -44,6 +44,12 @@ def do_cmd_fetchall(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
         return cur.execute(cmd, args).fetchall()
 
 
+def custom_cmd(cmd, fetch: str | None):
+    if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
+    elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
+    else: return do_cmd(cmd, ())
+
+
 def create_db():
     with db_cursor() as cur:
         ### MEMBERS AND WARNS ###
@@ -165,12 +171,6 @@ class Members:
         args = user_id,
         return do_cmd_fetchone(cmd, args, cur)[0]
 
-    @staticmethod
-    def custom_cmd(cmd, fetch: str | None):
-        if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
-        elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
-        else: return do_cmd(cmd, ())
-
 
 class Warns:
     @staticmethod
@@ -205,9 +205,3 @@ class Warns:
         cmd = 'SELECT * FROM warns ORDER BY warned_at, id'
         args = ()
         return do_cmd_fetchall(cmd, args, cur)
-
-    @staticmethod
-    def custom_cmd(cmd, fetch: str | None):
-        if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
-        elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
-        else: return do_cmd(cmd, ())

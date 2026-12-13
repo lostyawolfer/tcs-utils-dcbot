@@ -8,7 +8,7 @@ task loop (which depends on the cache being built first), the global
 import logging
 import subprocess
 import sys
-from database import controller
+from database.controller import custom_cmd as db_custom_cmd
 
 import discord
 from discord.ext import commands, tasks
@@ -177,22 +177,12 @@ class CoreCog(commands.Cog):
     @commands.command()
     @general.try_bot_perms
     @general.has_perms('owner')
-    async def db(self, ctx, db_type: str, fetch_type: str, *, cmd: str):
-        if db_type not in ('members', 'warns'): return await ctx.send('db can be "members" or "warns"')
-        if fetch_type not in ('one', 'all', 'none'): return await ctx.send('fetch can be "one", "all", or "none"')
-
-        db = None
-        if db_type == 'members': db = controller.Members
-        elif db_type == 'warns': db = controller.Warns
-        else: return await ctx.send('db can be "members" or "warns"')
-
-        fetch = None
-        if fetch_type == 'one': fetch = 'fetchone'
-        elif fetch_type == 'all': fetch = 'fetchall'
-        elif fetch_type == 'none': fetch = None
+    async def db(self, ctx, fetch: str, *, cmd: str):
+        if fetch not in ('fetchone', 'fetchall', 'none'): return await ctx.send('fetch can be "fetchone", "fetchall", or "none"')
+        if fetch == 'none': fetch: None = None
 
         try:
-            result = db.custom_cmd(cmd, fetch)
+            result = db_custom_cmd(cmd, fetch)
         except Exception as e:
             return await ctx.send(f'error!\n-# --------------\n{e}')
 
