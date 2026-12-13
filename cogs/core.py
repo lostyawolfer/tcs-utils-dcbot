@@ -23,7 +23,7 @@ CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
 - some internal stuff preparation for rttcs+p1 step 2
-- newbie fix?
+- some owner stuff
 """
 
 
@@ -177,16 +177,28 @@ class CoreCog(commands.Cog):
     @commands.command()
     @general.try_bot_perms
     @general.has_perms('owner')
-    async def db(self, ctx, fetch: str, *, cmd: str):
-        if fetch not in ('fetchone', 'fetchall', 'none'): return await ctx.send('fetch can be "fetchone", "fetchall", or "none"')
-        if fetch == 'none': fetch: None = None
+    async def db(self, ctx, fetch: str, *, cmd: str = None):
+        if fetch not in ('fetchone', 'fetchall', 'none', 'backup', 'restore'): return await ctx.send('fetch can be "fetchone", "fetchall", or "none"')
+        elif fetch == 'none': fetch: None = None
+        elif fetch == 'backup':
+            from database.controller import create_backup
+            try: create_backup()
+            except Exception as e: return await ctx.send(f'backup failed\n```\n{e}\n```')
+            return await ctx.send('backed up')
+        elif fetch == 'restore':
+            from database.controller import restore_backup
+            try: backup = restore_backup()
+            except Exception as e: return await ctx.send(f'restore failed\n```\n{e}\n```')
+            if not backup: return await ctx.send('theres no backup')
+            return await ctx.send('backup restored')
 
-        try:
-            result = db_custom_cmd(cmd, fetch)
-        except Exception as e:
-            return await ctx.send(f'error!\n-# --------------\n{e}')
+        if cmd is None: return await ctx.send(f'give me a command to execute')
+
+        try: result = db_custom_cmd(cmd, fetch)
+        except Exception as e: return await ctx.send(f'error!\n-# --------------\n{e}')
 
         return await ctx.send(f'{result}')
+
 
     @commands.command()
     @general.try_bot_perms

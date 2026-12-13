@@ -1,26 +1,32 @@
 import os
 import sqlite3
-from contextlib import contextmanager
+import threading
+from contextlib import contextmanager, closing
 from time import time
 from pathlib import Path
 
 DB_PATH = Path("database") / "tcs.db"
+BACKUP_PATH = Path(f"{DB_PATH}.bak")
+
+DB_LOCK = threading.RLock()
+
 
 @contextmanager
 def db_cursor():
-    con = sqlite3.connect(DB_PATH)
-    con.execute("PRAGMA foreign_keys = ON")
-    cur = con.cursor()
+    with DB_LOCK:
+        con = sqlite3.connect(DB_PATH)
+        con.execute("PRAGMA foreign_keys = ON")
+        cur = con.cursor()
 
-    try:
-        yield cur
-        con.commit()
-    except Exception:
-        con.rollback()
-        raise
-    finally:
-        cur.close()
-        con.close()
+        try:
+            yield cur
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        finally:
+            cur.close()
+            con.close()
 
 def do_cmd(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
     if cur is None:
@@ -48,6 +54,28 @@ def custom_cmd(cmd, fetch: str | None):
     if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
     elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
     else: return do_cmd(cmd, ())
+
+
+
+
+
+def create_backup() -> None:
+    with DB_LOCK:
+        with closing(sqlite3.connect(DB_PATH)) as source:
+            with closing(sqlite3.connect(BACKUP_PATH)) as destination:
+                source.backup(destination)
+
+
+def restore_backup() -> bool:
+    with DB_LOCK:
+        if not BACKUP_PATH.is_file():
+            return False
+
+        with closing(sqlite3.connect(BACKUP_PATH)) as source:
+            with closing(sqlite3.connect(DB_PATH)) as destination:
+                source.backup(destination)
+
+        return True
 
 
 def create_db():
@@ -98,7 +126,7 @@ def create_db():
 
         '''
             CREATE TABLE IF NOT EXISTS challenges(
-                id INTEGER PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 upgrade_of INTEGER,
                 icon_emoji_id INTEGER,
                 icon_emoji_name TEXT,
@@ -122,12 +150,10 @@ def create_db():
                 extra_rule_multiplayer_maximum INTEGER,
                 extra_rule_dying TEXT,
                 extra_rules_other TEXT,
-                rng_type INTEGER,
+                rng_type INTEGER DEFAULT 0,
                 rng_info TEXT,
                 how_to_prove_singleplayer TEXT,
                 how_to_prove_multiplayer TEXT,
-                
-                PRIMARY KEY(id, upgrade_type),
                 
                 FOREIGN KEY(challenge_creator_id) REFERENCES members(discord_id)
             )
