@@ -16,7 +16,7 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.3-1'
+VERSION = 'v6.2.5'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
@@ -131,7 +131,7 @@ class CoreCog(commands.Cog):
     @commands.command()
     @general.try_bot_perms
     @general.has_perms("owner")
-    async def reread_channel(self, ctx, channel: discord.abc.GuildChannel, messages: int):
+    async def reread_channel(self, ctx, channel: discord.abc.GuildChannel, messages: int | None):
         from scripts.build_member_db import clear_and_print
         from database.controller import db_cursor, Members
         import re
