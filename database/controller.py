@@ -91,30 +91,32 @@ def create_db():
 
 
         '''        CREATE TABLE IF NOT EXISTS challenges(
-            id INTEGER,
-            upgrade_type INTEGER NOT NULL,
+            id INTEGER PRIMARY KEY,
+            upgrade_of INTEGER,
             icon_emoji_id INTEGER,
             icon_emoji_name TEXT,
             name TEXT NOT NULL,
             description TEXT,
             points INTEGER,
             challenge_creator_id INTEGER,
-            rule_rift INTEGER,
-            rule_shop INTEGER,
-            rule_stardust INTEGER,
-            rule_revives INTEGER,
-            rule_lotus INTEGER,
-            rule_glitch_fragments INTEGER,
-            rule_tanking INTEGER,
-            rule_crucifix INTEGER,
-            rule_hiding INTEGER,
-            rule_saving INTEGER,
-            rule_multiplayer INTEGER,
+            rule_rift INTEGER NOT NULL,
+            rule_shop INTEGER NOT NULL,
+            rule_stardust INTEGER NOT NULL,
+            rule_revives INTEGER NOT NULL,
+            rule_lotus INTEGER NOT NULL,
+            rule_glitch_fragments INTEGER NOT NULL,
+            rule_tanking INTEGER NOT NULL,
+            rule_crucifix INTEGER NOT NULL,
+            rule_hiding INTEGER NOT NULL,
+            rule_saving INTEGER NOT NULL,
+            rule_multiplayer INTEGER NOT NULL,
+            rule_admin_panel INTEGER NOT NULL,
             extra_rule_multiplayer_minimum INTEGER,
             extra_rule_multiplayer_maximum INTEGER,
             extra_rule_dying TEXT,
-            extra_rule_stardust TEXT,
             extra_rules_other TEXT,
+            rng_type INTEGER,
+            rng_info TEXT,
             how_to_prove_singleplayer TEXT,
             how_to_prove_multiplayer TEXT,
             
@@ -163,6 +165,12 @@ class Members:
         args = user_id,
         return do_cmd_fetchone(cmd, args, cur)[0]
 
+    @staticmethod
+    def custom_cmd(cmd, fetch: str | None):
+        if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
+        elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
+        else: return do_cmd(cmd, ())
+
 
 class Warns:
     @staticmethod
@@ -198,3 +206,8 @@ class Warns:
         args = ()
         return do_cmd_fetchall(cmd, args, cur)
 
+    @staticmethod
+    def custom_cmd(cmd, fetch: str | None):
+        if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
+        elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
+        else: return do_cmd(cmd, ())

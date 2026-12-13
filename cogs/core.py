@@ -8,6 +8,7 @@ task loop (which depends on the cache being built first), the global
 import logging
 import subprocess
 import sys
+from database import controller
 
 import discord
 from discord.ext import commands, tasks
@@ -16,14 +17,13 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.5'
+VERSION = 'v6.2.5-1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
 - some internal stuff preparation for rttcs+p1 step 2
-- added an owner-only command to reread some stuff to add to activity db
-- added a mod qol feature for inactive kicking
+- added an owner-only direct full access to the database
 """
 
 
@@ -173,6 +173,30 @@ class CoreCog(commands.Cog):
                                 Members.add_message(msg.id, 0, user_id, ts, cur=cur)
 
         await ctx.send(f"finished rereading {channel.mention}: {_msg_cnt} messages processed.")
+
+    @commands.command()
+    @general.try_bot_perms
+    @general.has_perms('owner')
+    async def db(self, ctx, db_type: str, fetch_type: str, *, cmd: str):
+        if db_type not in ('members', 'warns'): return await ctx.send('db can be "members" or "warns"')
+        if fetch_type not in ('one', 'all', 'none'): return await ctx.send('fetch can be "one", "all", or "none"')
+
+        db = None
+        if db_type == 'members': db = controller.Members
+        elif db_type == 'warns': db = controller.Warns
+        else: return await ctx.send('db can be "members" or "warns"')
+
+        fetch = None
+        if fetch_type == 'one': fetch = 'fetchone'
+        elif fetch_type == 'all': fetch = 'fetchall'
+        elif fetch_type == 'none': fetch = None
+
+        try:
+            result = db.custom_cmd(cmd, fetch)
+        except Exception as e:
+            return await ctx.send(f'error!\n-# --------------\n{e}')
+
+        return await ctx.send(f'{result}')
 
     @commands.command()
     @general.try_bot_perms
