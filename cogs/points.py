@@ -2,11 +2,10 @@
 
 import logging
 import time
-
+from modules import config
 import discord
 from discord import mentions, AllowedMentions
 from discord.ext import commands
-
 from database.controller import Members
 from modules import general
 from modules.badges import get_challenge_emoji
@@ -232,6 +231,41 @@ async def activity_checker(ctx, member: discord.Member = None):
                     f'- **badge info:** {len(challenges)} badges | {total_points} pts | {position_info} on lb',
                           allowed_mentions=discord.AllowedMentions.none())
 
+
+
+async def inactive_checker(ctx):
+    inactive_role = config.roles["inactive"]
+    explained_role = config.roles["explained_inactive"]
+
+    members = [member for member in inactive_role.members if explained_role not in member.roles]
+
+    members.sort(key=lambda member: Members.get_last_message_at(member.id) or 0) # longest inactive first
+
+    lines = [
+        "# __LIST OF INACTIVE PEOPLE__",
+        f"-# this excludes everyone who has {explained_role.mention}",
+        f"-# aliases of this command: .inactive_summary, .inactive_list, .is, .il",
+    ]
+
+    for member in members:
+        total_messages = Members.get_message_count(member.id)
+        last_message_at = Members.get_last_message_at(member.id)
+        total_points, _ = calculate_points(member)
+
+        last_active = (
+            f"<t:{int(last_message_at)}:R>"
+            if last_message_at
+            else "an eternity ago"
+        )
+
+        lines.append(
+            f"- {member.mention} - last active {last_active} • "
+            f"`{format_number(total_messages)}` total messages • "
+            f"`{total_points}` pts")
+
+    return await ctx.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
+
+
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -247,6 +281,11 @@ class PointsCog(commands.Cog):
     async def activity(self, ctx, member: discord.Member = None):
         await activity_checker(ctx, member)
 
+    @commands.command(aliases=['inactive_list', 'il', 'is'])
+    @general.try_bot_perms
+    @general.has_perms("moderate_members")
+    async def inactive_summary(self, ctx):
+        await inactive_checker(ctx)
 
 
 

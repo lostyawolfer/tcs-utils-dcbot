@@ -22,8 +22,8 @@ CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
 - some internal stuff preparation for rttcs+p1 step 2
-- availability role channel fix (i hope?)
-- some moderation qol
+- added an owner-only command to reread some stuff to add to activity db
+- added a mod qol feature for inactive kicking
 """
 
 
@@ -127,6 +127,52 @@ class CoreCog(commands.Cog):
     async def force_reactions(self, ctx):
         await activity.sync_interested_reactions()
         await ctx.message.add_reaction("✅")
+
+    @commands.command()
+    @general.try_bot_perms
+    @general.has_perms("owner")
+    async def reread_channel(self, ctx, channel: discord.abc.GuildChannel, messages: int):
+        from scripts.build_member_db import clear_and_print
+        from database.controller import db_cursor, Members
+        import re
+
+        if isinstance(channel, discord.ForumChannel):
+            # Active threads visible to the bot.
+            threads = {thread.id: thread for thread in channel.threads}
+
+            # Publicly archived threads, followed by private archived threads if accessible.
+            async for thread in channel.archived_threads(limit=None):
+                threads[thread.id] = thread
+
+            sources = list(threads.values())
+        elif isinstance(channel, (discord.TextChannel, discord.Thread)):
+            sources = [channel]
+        else:
+            raise commands.BadArgument("provide a text channel, forum channel, or thread")
+
+        print(f"// rereading channel {channel.name} //")
+        _msg_cnt = 0
+
+        with db_cursor() as cur:
+            for source in sources:
+                print()
+                async for msg in source.history(limit=messages, oldest_first=True):
+                    ts = int(msg.created_at.timestamp())
+                    clear_and_print(f"did {_msg_cnt} messages in {source.name}... [{msg.created_at.date().strftime('%d %b %Y')}]")
+                    _msg_cnt += 1
+
+                    if not msg.author.bot:
+                        Members.add_member(msg.author.id, cur=cur)
+                        Members.add_message(msg.id, msg.channel.id, msg.author.id, ts, cur=cur)
+                    elif msg.author == self.bot.user and msg.channel.id == 1426972811293098014:
+                        if "<:join:1436503008924926052>" in msg.content or "<:join:1434612824067408003>" in msg.content:
+                            user_ids = re.findall(r"<@!?(\d{17,20})>", msg.content)
+                            if user_ids:
+                                user_id = int(user_ids[0])
+                                Members.add_member(user_id, cur=cur)
+                                Members.add_message(msg.id, 0, user_id, ts, cur=cur)
+
+        await ctx.send(f"finished rereading {channel.mention}: {_msg_cnt} messages processed.")
 
     @commands.command()
     @general.try_bot_perms
