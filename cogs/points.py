@@ -233,9 +233,9 @@ async def activity_checker(ctx, member: discord.Member = None):
 
 
 
-async def inactive_checker(ctx):
-    inactive_role = config.roles["inactive"]
-    explained_role = config.roles["explained_inactive"]
+async def inactive_checker(ctx: discord.ext.commands.Context):
+    inactive_role = ctx.guild.get_role(config.roles["inactive"])
+    explained_role = ctx.guild.get_role(config.roles["explained_inactive"])
 
     members = [member for member in inactive_role.members if explained_role not in member.roles]
 
