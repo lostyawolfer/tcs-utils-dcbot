@@ -21,7 +21,9 @@ VERSION = 'v6.2.3-1'
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- design fixes for .pts
+- some internal stuff preparation for rttcs+p1 step 2
+- availability role channel fix (i hope?)
+- some moderation qol
 """
 
 

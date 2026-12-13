@@ -46,6 +46,7 @@ def do_cmd_fetchall(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
 
 def create_db():
     with db_cursor() as cur:
+        ### MEMBERS AND WARNS ###
         cur.execute('''
             CREATE TABLE IF NOT EXISTS members(
                 user_id INTEGER PRIMARY KEY NOT NULL,
@@ -79,6 +80,48 @@ def create_db():
             CREATE INDEX IF NOT EXISTS idx_messages_user_sent
             ON messages(user_id, sent_at)
         ''')
+
+        ### CHALLENGES ###
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS challenges(
+            
+            )
+        ''')
+
+
+
+        '''        CREATE TABLE IF NOT EXISTS challenges(
+            id INTEGER,
+            upgrade_type INTEGER NOT NULL,
+            icon_emoji_id INTEGER,
+            icon_emoji_name TEXT,
+            name TEXT NOT NULL,
+            description TEXT,
+            points INTEGER,
+            challenge_creator_id INTEGER,
+            rule_rift INTEGER,
+            rule_shop INTEGER,
+            rule_stardust INTEGER,
+            rule_revives INTEGER,
+            rule_lotus INTEGER,
+            rule_glitch_fragments INTEGER,
+            rule_tanking INTEGER,
+            rule_crucifix INTEGER,
+            rule_hiding INTEGER,
+            rule_saving INTEGER,
+            rule_multiplayer INTEGER,
+            extra_rule_multiplayer_minimum INTEGER,
+            extra_rule_multiplayer_maximum INTEGER,
+            extra_rule_dying TEXT,
+            extra_rule_stardust TEXT,
+            extra_rules_other TEXT,
+            how_to_prove_singleplayer TEXT,
+            how_to_prove_multiplayer TEXT,
+            
+            PRIMARY KEY(id, upgrade_type),
+            
+            FOREIGN KEY(challenge_creator_id) REFERENCES members(discord_id)
+        )'''
 
 
 class Members:

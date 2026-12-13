@@ -213,10 +213,24 @@ async def activity_checker(ctx, member: discord.Member = None):
     last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
     last_message_at = Members.get_last_message_at(member.id)
     first_appearance_at = Members.get_first_appearance_at(member.id)
+
+    total_points, _ = calculate_points(member)
+    challenges = get_sorted_challenges(member)
+
+    position_info = "*unranked*"
+    ranked_leaderboard = get_ranked_leaderboard(ctx.guild)
+
+    for rank, _, members in ranked_leaderboard:
+        if member in members:
+            position_info = f"**#{rank}**"
+            break
+
     return await ctx.send(f'## {member.mention}\'s activity\n- **first joined:** <t:{first_appearance_at}:f> or <t:{first_appearance_at}:R>\n'
                     f'- **last active:** <t:{last_message_at}:f> or <t:{last_message_at}:R>\n'
                     f'- **total messages:** `{format_number(total_messages)}`\n'
-                    f'- **messages last month:** `{format_number(last_month_messages)}`\n', allowed_mentions=discord.AllowedMentions.none())
+                    f'- **messages last month:** `{format_number(last_month_messages)}`\n'
+                    f'- **badge info:** {len(challenges)} badges | {total_points} pts | {position_info} on lb',
+                          allowed_mentions=discord.AllowedMentions.none())
 
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
@@ -227,7 +241,7 @@ class PointsCog(commands.Cog):
     async def points(self, ctx, member: discord.Member = None):
         await stat_checker(ctx, member)
 
-    @commands.command()
+    @commands.command(aliases=['a'])
     @general.try_bot_perms
     @general.has_perms("moderate_members")
     async def activity(self, ctx, member: discord.Member = None):

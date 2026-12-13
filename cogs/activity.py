@@ -6,7 +6,7 @@ from discord.ext import commands
 
 import modules
 from modules import activity, config, general
-from modules.general import send_timed_delete_msg
+from modules.general import send_timed_delete_msg, count_available
 from modules.role_management import RoleSession
 
 log = logging.getLogger(__name__)
@@ -117,18 +117,20 @@ class ActivityCog(commands.Cog):
         """
         if payload.user_id == self.bot.user.id:
             return
+
+        guild = self.bot.get_guild(payload.guild_id)
+        member = guild.get_member(payload.user_id)
+
         if payload.user_id in modules.activity.user_unavailable_pending or payload.user_id in modules.activity.bot_unavailable_pending:
             available_people = await count_available(guild)
             if available_people == 0:
-                msg = await member.guild.get_channel(
+                msg = await guild.get_channel(
                     config.channels['availability']
                 ).fetch_message(config.channels['availability_message'])
 
                 await msg.add_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'))
             return
 
-        guild = self.bot.get_guild(payload.guild_id)
-        member = guild.get_member(payload.user_id)
 
         if not member or member.bot:
             return
