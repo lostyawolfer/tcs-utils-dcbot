@@ -123,38 +123,41 @@ def create_db():
         # ''')
 
 
-
+        # rule icon hierarchy: 0 not applicable, 1 not allowed, 2 restricted, 3 allowed, 4 required
         '''
             CREATE TABLE IF NOT EXISTS challenges(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                upgrade_of INTEGER,
-                icon_emoji_id INTEGER,
-                icon_emoji_name TEXT,
+                upgrade_of_id INTEGER,
+                icon_emoji TEXT,
                 name TEXT NOT NULL,
-                description TEXT,
+                description TEXT ,
                 points INTEGER,
                 challenge_creator_id INTEGER,
-                rule_rift INTEGER NOT NULL,
-                rule_shop INTEGER NOT NULL,
-                rule_stardust INTEGER NOT NULL,
-                rule_revives INTEGER NOT NULL,
-                rule_lotus INTEGER NOT NULL,
-                rule_glitch_fragments INTEGER NOT NULL,
-                rule_tanking INTEGER NOT NULL,
-                rule_crucifix INTEGER NOT NULL,
-                rule_hiding INTEGER NOT NULL,
-                rule_saving INTEGER NOT NULL,
-                rule_multiplayer INTEGER NOT NULL,
-                rule_admin_panel INTEGER NOT NULL,
-                extra_rule_multiplayer_minimum INTEGER,
-                extra_rule_multiplayer_maximum INTEGER,
+                
+                rule_rift INTEGER NOT NULL CHECK (rule_rift IN (0, 1, 2, 3, 4)),
+                rule_shop INTEGER NOT NULL CHECK (rule_shop IN (0, 1, 2, 3, 4)),
+                rule_stardust INTEGER NOT NULL CHECK (rule_stardust IN (0, 1, 2, 3, 4)),
+                rule_revives INTEGER NOT NULL CHECK (rule_revives IN (0, 1, 2, 3, 4)),
+                rule_lotus INTEGER NOT NULL CHECK (rule_lotus IN (0, 1, 2, 3, 4)),
+                rule_glitch_fragments INTEGER NOT NULL CHECK (rule_glitch_fragments IN (0, 1, 2, 3, 4)),
+                rule_tanking INTEGER NOT NULL CHECK (rule_tanking IN (0, 1, 2, 3, 4)),
+                rule_crucifix INTEGER NOT NULL CHECK (rule_crucifix IN (0, 1, 2, 3, 4)),
+                rule_hiding INTEGER NOT NULL CHECK (rule_hiding IN (0, 1, 2, 3, 4)),
+                rule_saving INTEGER NOT NULL CHECK (rule_saving IN (0, 1, 2, 3, 4)),
+                rule_multiplayer INTEGER NOT NULL CHECK (rule_multiplayer IN (0, 1, 2, 3, 4)),
+                rule_admin_panel INTEGER NOT NULL CHECK (rule_admin_panel IN (0, 1, 2, 3, 4)),
+                
+                multiplayer_range_min INTEGER NOT NULL DEFAULT 1 CHECK (multiplayer_range_min >= 1),
+                multiplayer_range_max INTEGER NOT NULL DEFAULT -1 CHECK ((multiplayer_range_max >= multiplayer_range_min) OR (multiplayer_range_max = -1)),
+                
                 extra_rule_dying TEXT,
                 extra_rules_other TEXT,
-                rng_type INTEGER DEFAULT 0,
+                rng_type INTEGER NOT NULL CHECK (),
                 rng_info TEXT,
                 how_to_prove_singleplayer TEXT,
                 how_to_prove_multiplayer TEXT,
                 
+                FOREIGN KEY(upgrade_of_id) REFERENCES challenges(id),
                 FOREIGN KEY(challenge_creator_id) REFERENCES members(discord_id)
             )
         '''

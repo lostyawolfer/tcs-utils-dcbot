@@ -199,6 +199,11 @@ class CoreCog(commands.Cog):
 
         return await ctx.send(f'{result}')
 
+    @commands.command(aliases=['say', 'msg', 'message'])
+    @general.try_bot_perms
+    @general.has_perms('owner')
+    async def send(self, ctx, channel: discord.TextChannel, *, msg: str):
+        return await channel.send(msg)
 
     @commands.command()
     @general.try_bot_perms
