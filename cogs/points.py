@@ -234,37 +234,58 @@ async def activity_checker(ctx, member: discord.Member = None):
 
 
 async def inactive_checker(ctx: discord.ext.commands.Context):
+    page_content_limit = 1800
+    max_total_characters = 20000
+    max_pages = max_total_characters // 2000
+
     inactive_role = ctx.guild.get_role(config.roles["inactive"])
     explained_role = ctx.guild.get_role(config.roles["explained_inactive"])
 
     members = [member for member in inactive_role.members if explained_role not in member.roles]
+    members.sort(key=lambda member: Members.get_last_message_at(member.id) or 0)  # Longest inactive first.
 
-    members.sort(key=lambda member: Members.get_last_message_at(member.id) or 0) # longest inactive first
-
-    lines = [
-        "# __LIST OF INACTIVE PEOPLE__",
-        f"-# this excludes everyone who has {explained_role.mention}",
-        f"-# aliases of this command: .inactive_summary, .inactive_list, .is, .il",
-    ]
+    lines = ["# __LIST OF INACTIVE PEOPLE__", f"-# this excludes everyone who has {explained_role.mention}", "-# aliases of this command: .inactive_summary, .inactive_list, .is, .il"]
 
     for member in members:
         total_messages = Members.get_message_count(member.id)
         last_message_at = Members.get_last_message_at(member.id)
         total_points, _ = calculate_points(member)
 
-        last_active = (
-            f"<t:{int(last_message_at)}:R>"
-            if last_message_at
-            else "an eternity ago"
-        )
+        last_active = f"<t:{int(last_message_at)}:R>" if last_message_at else "an eternity ago"
 
-        lines.append(
-            f"- {member.mention} - last active {last_active} • "
-            f"`{format_number(total_messages)}` total messages • "
-            f"`{total_points}` pts")
+        lines.append(f"- {member.mention} - last active {last_active} • `{format_number(total_messages)}` total messages • `{total_points}` pts")
 
-    return await ctx.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
+    # Build pages without splitting individual lines.
+    pages = []
+    current_page = ""
 
+    for line in lines:
+        candidate = f"{current_page}\n{line}" if current_page else line
+
+        if current_page and len(candidate) > page_content_limit:
+            pages.append(current_page)
+            current_page = line
+        else:
+            current_page = candidate
+
+    if current_page:
+        pages.append(current_page)
+
+    was_truncated = len(pages) > max_pages
+    pages_to_send = pages[:max_pages]
+
+    messages = []
+    total_characters = 0
+
+    for page_number, page in enumerate(pages_to_send, start=1):
+        message = page
+        if total_characters + len(message) > max_total_characters:
+            break
+
+        messages.append(await ctx.send(message, allowed_mentions=discord.AllowedMentions.none()))
+        total_characters += len(message)
+
+    return messages
 
 class PointsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
