@@ -82,11 +82,11 @@ def create_db():
         ''')
 
         ### CHALLENGES ###
-        cur.execute('''
-            CREATE TABLE IF NOT EXISTS challenges(
-            
-            )
-        ''')
+        # cur.execute('''
+        #     CREATE TABLE IF NOT EXISTS challenges(
+        #
+        #     )
+        # ''')
 
 
 
