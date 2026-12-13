@@ -212,7 +212,7 @@ async def run_activity_checks() -> None:
         needs_unavail = general.has_role(m, config.roles['available']) and last_ts < cutoff_1h
         needs_remove_newbie = general.has_role(m, config.roles['newbie']) and first_ts < cutoff_7d
 
-        if not needs_inactive and not needs_unavail:
+        if not needs_inactive and not needs_unavail and not needs_remove_newbie:
             continue
 
         async with RoleSession(m) as rs:
