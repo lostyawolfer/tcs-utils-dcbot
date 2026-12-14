@@ -23,7 +23,8 @@ CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
 - some internal stuff preparation for rttcs+p1 step 2
-- some owner stuff
+- idfk added .moot
+- activity checks are now every 15 miuntes instead of 45 cuz it's all bot-side now
 """
 
 
@@ -38,7 +39,7 @@ class CoreCog(commands.Cog):
 
     # ── periodic checks ─────────────────────────────────────────────────────
 
-    @tasks.loop(minutes=45)
+    @tasks.loop(minutes=15)
     async def member_checker(self):
         await activity.run_activity_checks()
 

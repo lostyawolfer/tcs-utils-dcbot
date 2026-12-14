@@ -68,6 +68,17 @@ class ModerationCog(commands.Cog):
         except AttributeError:
             await ctx.send('you didnt specify who to war')
 
+    @commands.command()
+    @general.try_bot_perms
+    async def moot(self, ctx, member: discord.Member = None, *, reason: str = None):
+        try:
+            msg = f'{member.mention} has been mooted :white_check_mark:'
+            if reason:
+                msg += f'\nreason: {reason}'
+            await ctx.send(msg)
+        except AttributeError:
+            await ctx.send('you didnt specify who to moot')
+
     # ── pin / unpin ─────────────────────────────────────────────────────────
 
     @commands.command()
