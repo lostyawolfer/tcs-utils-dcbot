@@ -185,10 +185,11 @@ class Members:
         if start_timestamp is None:
             cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ?'
             args = user_id,
+            return do_cmd_fetchone(cmd, args, cur)[0]-1
         else:
             cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ? AND sent_at >= ?'
             args = user_id, start_timestamp
-        return do_cmd_fetchone(cmd, args, cur)[0]-1
+            return do_cmd_fetchone(cmd, args, cur)[0]
 
     @staticmethod
     def get_last_message_at(user_id, *, cur: sqlite3.Cursor = None):

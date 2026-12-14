@@ -57,6 +57,7 @@ roles = {
     "spoiler": 1451675068114669740,
     "verifier": 1466886852039671962,
     "alts": 1427013313837011175,  # excluded from member counts
+    "unused_alts": 1451622744600088678,
 
     "booster": 1429256434323034235,
     "booster_inactive": 1511745346852884582,

@@ -200,6 +200,19 @@ async def run_activity_checks() -> None:
         if m.bot or (m.voice and m.voice.channel):
             continue
 
+        if guild.get_role(config.roles['alts']) in m.roles:
+            async with RoleSession(m) as rs:
+                if guild.get_role(config.roles['available']) in m.roles:
+                    bot_unavailable_pending.add(m.id)
+                    rs.remove('available')
+                    if not availability_msg:
+                        ch = guild.get_channel(config.channels['availability'])
+                        availability_msg = await ch.fetch_message(config.channels['availability_message'])
+                    await availability_msg.remove_reaction(discord.PartialEmoji(id=config.channels['availability_reaction'], name='available'), m)
+                rs.remove('inactive')
+                rs.remove('newbie')
+            continue
+
         last_ts = DBMembers.get_last_message_at(m.id)
         first_ts = DBMembers.get_first_appearance_at(m.id)
 
