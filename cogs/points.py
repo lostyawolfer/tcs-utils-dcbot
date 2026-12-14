@@ -228,7 +228,7 @@ async def activity_checker(ctx, member: discord.Member = None):
                     f'- **last active:** <t:{last_message_at}:f> or <t:{last_message_at}:R>\n'
                     f'- **total messages:** `{format_number(total_messages)}`\n'
                     f'- **messages last month:** `{format_number(last_month_messages)}`\n'
-                    f'- **badge info:** {len(challenges)} badges | {total_points} pts | {position_info} on lb',
+                    f'- **badge info:** {len(challenges)} badges • {total_points} pts • {position_info} on lb',
                           allowed_mentions=discord.AllowedMentions.none())
 
 
