@@ -15,6 +15,7 @@ DB_LOCK = threading.RLock()
 def db_cursor():
     with DB_LOCK:
         con = sqlite3.connect(DB_PATH)
+        con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON")
         cur = con.cursor()
 
@@ -84,6 +85,7 @@ def create_db():
         cur.execute('''
             CREATE TABLE IF NOT EXISTS members(
                 user_id INTEGER PRIMARY KEY NOT NULL,
+                timezone INTEGER CHECK (timezone >= -12 AND timezone <= 12),
                 birthday_at INTEGER
             )
         ''')
@@ -107,7 +109,8 @@ def create_db():
                 warned_at INTEGER NOT NULL,
                 warn_reason TEXT,
                 
-                FOREIGN KEY (user_id) REFERENCES members(user_id)
+                FOREIGN KEY (user_id) REFERENCES members(user_id),
+                FOREIGN KEY (moderator_id) REFERENCES members(user_id)
             )
         ''')
         cur.execute('''
@@ -116,51 +119,61 @@ def create_db():
         ''')
 
         ### CHALLENGES ###
-        # cur.execute('''
-        #     CREATE TABLE IF NOT EXISTS challenges(
-        #
-        #     )
-        # ''')
-
-
-        # rule icon hierarchy: 0 not applicable, 1 not allowed, 2 restricted, 3 allowed, 4 required
-        '''
+        # rule icon hierarchy: -1 not set, 0 not applicable, 1 not allowed, 2 restricted, 3 allowed, 4 required
+        # challenge types: 0 joke badge, 1 official, 2 custom, -1 legacy badge, -2 test badge
+        cur.execute('''
             CREATE TABLE IF NOT EXISTS challenges(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 upgrade_of_id INTEGER,
+                challenge_type INTEGER NOT NULL CHECK (challenge_type IN (0, 1, 2, -1, -2)),
+
+                name TEXT NOT NULL UNIQUE,
+                description TEXT NOT NULL,
+                points INTEGER NOT NULL,
                 icon_emoji TEXT,
-                name TEXT NOT NULL,
-                description TEXT ,
-                points INTEGER,
-                challenge_creator_id INTEGER,
-                
-                rule_rift INTEGER NOT NULL CHECK (rule_rift IN (0, 1, 2, 3, 4)),
-                rule_shop INTEGER NOT NULL CHECK (rule_shop IN (0, 1, 2, 3, 4)),
-                rule_stardust INTEGER NOT NULL CHECK (rule_stardust IN (0, 1, 2, 3, 4)),
-                rule_revives INTEGER NOT NULL CHECK (rule_revives IN (0, 1, 2, 3, 4)),
-                rule_lotus INTEGER NOT NULL CHECK (rule_lotus IN (0, 1, 2, 3, 4)),
-                rule_glitch_fragments INTEGER NOT NULL CHECK (rule_glitch_fragments IN (0, 1, 2, 3, 4)),
-                rule_tanking INTEGER NOT NULL CHECK (rule_tanking IN (0, 1, 2, 3, 4)),
-                rule_crucifix INTEGER NOT NULL CHECK (rule_crucifix IN (0, 1, 2, 3, 4)),
-                rule_hiding INTEGER NOT NULL CHECK (rule_hiding IN (0, 1, 2, 3, 4)),
-                rule_saving INTEGER NOT NULL CHECK (rule_saving IN (0, 1, 2, 3, 4)),
-                rule_multiplayer INTEGER NOT NULL CHECK (rule_multiplayer IN (0, 1, 2, 3, 4)),
-                rule_admin_panel INTEGER NOT NULL CHECK (rule_admin_panel IN (0, 1, 2, 3, 4)),
-                
+
+                challenge_creator TEXT,
+
+                rule_rift INTEGER NOT NULL DEFAULT -1 CHECK (rule_rift IN (-1, 0, 1, 2, 3, 4)),
+                rule_shop INTEGER NOT NULL DEFAULT -1 CHECK (rule_shop IN (-1, 0, 1, 2, 3, 4)),
+                rule_stardust INTEGER NOT NULL DEFAULT -1 CHECK (rule_stardust IN (-1, 0, 1, 2, 3, 4)),
+                rule_revives INTEGER NOT NULL DEFAULT -1 CHECK (rule_revives IN (-1, 0, 1, 2, 3, 4)),
+                rule_lotus INTEGER NOT NULL DEFAULT -1 CHECK (rule_lotus IN (-1, 0, 1, 2, 3, 4)),
+                rule_glitch_fragments INTEGER NOT NULL DEFAULT -1 CHECK (rule_glitch_fragments IN (-1, 0, 1, 2, 3, 4)),
+                rule_tanking INTEGER NOT NULL DEFAULT -1 CHECK (rule_tanking IN (-1, 0, 1, 2, 3, 4)),
+                rule_crucifix INTEGER NOT NULL DEFAULT -1 CHECK (rule_crucifix IN (-1, 0, 1, 2, 3, 4)),
+                rule_saving INTEGER NOT NULL DEFAULT -1 CHECK (rule_saving IN (-1, 0, 1, 2, 3, 4)),
+                rule_multiplayer INTEGER NOT NULL DEFAULT -1 CHECK (rule_multiplayer IN (-1, 0, 1, 2, 3, 4)),
+                rule_admin_panel INTEGER NOT NULL DEFAULT -1 CHECK (rule_admin_panel IN (-1, 0, 1, 2, 3, 4)),
+
                 multiplayer_range_min INTEGER NOT NULL DEFAULT 1 CHECK (multiplayer_range_min >= 1),
                 multiplayer_range_max INTEGER NOT NULL DEFAULT -1 CHECK ((multiplayer_range_max >= multiplayer_range_min) OR (multiplayer_range_max = -1)),
-                
-                extra_rule_dying TEXT,
+
+                extra_rule_dying TEXT NOT NULL DEFAULT '-# <:plain_multiplayer:1454944625050521610> one person dying invalidates **only their own run**',
                 extra_rules_other TEXT,
-                rng_type INTEGER NOT NULL CHECK (),
+                rng_type INTEGER NOT NULL DEFAULT -1 CHECK (rng_type IN (-1, 0, 1, 2, 3, 4, 5)),
                 rng_info TEXT,
-                how_to_prove_singleplayer TEXT,
-                how_to_prove_multiplayer TEXT,
+
+                how_to_prove_singleplayer TEXT NOT NULL DEFAULT 'requires a full recording of the run',
+                how_to_prove_multiplayer TEXT NOT NULL DEFAULT 'requires a full recording of the run from **__everyone who wants to get the badge__** *(dead people may not submit their points of view)*',
                 
+                is_unobtainable INTEGER NOT NULL DEFAULT FALSE,
+
                 FOREIGN KEY(upgrade_of_id) REFERENCES challenges(id),
-                FOREIGN KEY(challenge_creator_id) REFERENCES members(discord_id)
+                FOREIGN KEY(challenge_creator_id) REFERENCES members(user_id)
             )
-        '''
+        ''')
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS completions_temp(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                challenge_id INTEGER NOT NULL,
+                
+                FOREIGN KEY(user_id) REFERENCES members(user_id),
+                FOREIGN KEY(challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
+                CONSTRAINT uq_completion UNIQUE (user_id, challenge_id)
+            )
+        ''')
 
 
 class Members:
@@ -237,3 +250,308 @@ class Warns:
         cmd = 'SELECT * FROM warns ORDER BY warned_at, id'
         args = ()
         return do_cmd_fetchall(cmd, args, cur)
+
+##################################################################
+
+from collections.abc import Collection
+
+
+class Challenges:
+    # Every column except id. Used to prevent arbitrary column names from
+    # being interpolated into INSERT/UPDATE statements.
+    _FIELDS = frozenset(
+        {
+            "upgrade_of_id",
+            "challenge_type",
+            "name",
+            "description",
+            "points",
+            "icon_emoji",
+            "challenge_creator_id",
+            "rule_rift",
+            "rule_shop",
+            "rule_stardust",
+            "rule_revives",
+            "rule_lotus",
+            "rule_glitch_fragments",
+            "rule_tanking",
+            "rule_crucifix",
+            "rule_saving",
+            "rule_multiplayer",
+            "rule_admin_panel",
+            "multiplayer_range_min",
+            "multiplayer_range_max",
+            "extra_rule_dying",
+            "extra_rules_other",
+            "rng_type",
+            "rng_info",
+            "how_to_prove_singleplayer",
+            "how_to_prove_multiplayer",
+            "is_unobtainable",
+        }
+    )
+
+    @staticmethod
+    def _check_fields(fields: dict) -> None:
+        unknown = fields.keys() - Challenges._FIELDS
+        if unknown:
+            names = ", ".join(sorted(unknown))
+            raise ValueError(f"Unknown challenge fields: {names}")
+
+    @classmethod
+    def create(cls, name: str, description: str, points: int, challenge_type: int, *, cur: sqlite3.Cursor | None = None, **fields) -> int:
+        values = {
+            "challenge_type": challenge_type,
+            "name": name,
+            "description": description,
+            "points": points,
+            **fields,
+        }
+        cls._check_fields(values)
+
+        def execute(active_cur: sqlite3.Cursor) -> int:
+            creator_id = values.get("challenge_creator_id")
+            if creator_id is not None:
+                # Satisfy the creator foreign key in the same transaction.
+                Members.add_member(creator_id, cur=active_cur)
+
+            columns = ", ".join(values)
+            placeholders = ", ".join("?" for _ in values)
+            cmd = f"INSERT INTO challenges({columns}) VALUES({placeholders})"
+            result = do_cmd(cmd, tuple(values.values()), active_cur)
+            return int(result.lastrowid)
+
+        if cur is not None:
+            return execute(cur)
+
+        with db_cursor() as new_cur:
+            return execute(new_cur)
+
+    @classmethod
+    def update(cls, challenge_id: int, *, cur: sqlite3.Cursor | None = None, **fields) -> bool:
+        """Update supplied fields. Return whether the challenge exists."""
+        if not fields:
+            return cls.get(challenge_id, cur=cur) is not None
+
+        cls._check_fields(fields)
+
+        assignments = ", ".join(f"{column} = ?" for column in fields)
+        args = (*fields.values(), challenge_id)
+        cmd = f"UPDATE challenges SET {assignments} WHERE id = ?"
+
+        def execute(active_cur: sqlite3.Cursor) -> bool:
+            creator_id = fields.get("challenge_creator_id")
+            if creator_id is not None:
+                Members.add_member(creator_id, cur=active_cur)
+
+            return do_cmd(cmd, args, active_cur).rowcount > 0
+
+        if cur is not None:
+            return execute(cur)
+
+        with db_cursor() as new_cur:
+            return execute(new_cur)
+
+    @staticmethod
+    def get(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> dict | None:
+        """Return the complete challenge row, or None."""
+        row = do_cmd_fetchone("SELECT * FROM challenges WHERE id = ?", (challenge_id,), cur)
+        return dict(row) if row is not None else None
+
+    @staticmethod
+    def get_by_name(name: str, *, cur: sqlite3.Cursor | None = None) -> dict | None:
+        """Case-insensitive lookup, useful when migrating from role names."""
+        row = do_cmd_fetchone(
+            """
+            SELECT *
+            FROM challenges
+            WHERE name COLLATE NOCASE = ?
+            ORDER BY id
+            LIMIT 1
+            """,
+            (name,),
+            cur,
+        )
+        return dict(row) if row is not None else None
+
+    @staticmethod
+    def get_all(*, challenge_types: Collection[int] | None = None, include_unobtainable: bool = True, cur: sqlite3.Cursor | None = None) -> list[dict]:
+        """Return challenges ordered by category, difficulty, and name."""
+        where = []
+        args = []
+
+        if not include_unobtainable:
+            where.append("is_unobtainable = 0")
+
+        if challenge_types is not None:
+            types = tuple(challenge_types)
+            if not types:
+                return []
+
+            placeholders = ", ".join("?" for _ in types)
+            where.append(f"challenge_type IN ({placeholders})")
+            args.extend(types)
+
+        cmd = "SELECT * FROM challenges"
+        if where:
+            cmd += " WHERE " + " AND ".join(where)
+
+        cmd += """
+            ORDER BY
+                CASE challenge_type
+                    WHEN 1 THEN 0
+                    WHEN 2 THEN 1
+                    WHEN 0 THEN 2
+                    ELSE 3
+                END,
+                points DESC,
+                name COLLATE NOCASE,
+                id
+        """
+
+        rows = do_cmd_fetchall(cmd, tuple(args), cur)
+        return [dict(row) for row in rows]
+
+    @staticmethod
+    def get_verification_choices(*, cur: sqlite3.Cursor | None = None) -> dict[str, list[dict]]:
+        """Return obtainable official, custom, and joke challenges.
+
+        Legacy and test badges are intentionally excluded. Test badges can
+        still be retrieved explicitly with get_all(challenge_types=(-2,)).
+        """
+        choices: dict[str, list[dict]] = {"official": [], "custom": [], "joke": []}
+        categories = {1: "official", 2: "custom", 0: "joke"}
+
+        challenges = Challenges.get_all(challenge_types=(0, 1, 2), include_unobtainable=False, cur=cur)
+        for challenge in challenges:
+            category = categories[challenge["challenge_type"]]
+            choices[category].append(challenge)
+
+        return choices
+
+    @staticmethod
+    def set_unobtainable(challenge_id: int, unobtainable: bool = True, *, cur: sqlite3.Cursor | None = None) -> bool:
+        """Soft-disable a challenge without deleting its completion history."""
+        return Challenges.update(challenge_id, is_unobtainable=int(unobtainable), cur=cur)
+
+
+class ChallengeCompletionsTemp:
+    @staticmethod
+    def add(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> bool:
+        """Add a completion if absent. Return True if a row was inserted."""
+
+        def execute(active_cur: sqlite3.Cursor) -> bool:
+            Members.add_member(user_id, cur=active_cur)
+            result = do_cmd(
+                """
+                INSERT INTO completions_temp(user_id, challenge_id)
+                VALUES(?, ?)
+                ON CONFLICT(user_id, challenge_id) DO NOTHING
+                """,
+                (user_id, challenge_id),
+                active_cur,
+            )
+            return result.rowcount > 0
+
+        if cur is not None:
+            return execute(cur)
+
+        with db_cursor() as new_cur:
+            return execute(new_cur)
+
+    @staticmethod
+    def remove(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> bool:
+        result = do_cmd(
+            """
+            DELETE FROM completions_temp
+            WHERE user_id = ? AND challenge_id = ?
+            """,
+            (user_id, challenge_id),
+            cur,
+        )
+        return result.rowcount > 0
+
+    @staticmethod
+    def has(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> bool:
+        row = do_cmd_fetchone(
+            """
+            SELECT 1
+            FROM completions_temp
+            WHERE user_id = ? AND challenge_id = ?
+            """,
+            (user_id, challenge_id),
+            cur,
+        )
+        return row is not None
+
+    @staticmethod
+    def get_for_user(user_id: int, *, cur: sqlite3.Cursor | None = None) -> list[dict]:
+        """Return full challenge information for a user's completions.
+
+        Each result contains every challenges column, plus completion_id and
+        user_id. This is suitable for profiles, points, and badge rendering.
+        """
+        rows = do_cmd_fetchall(
+            """
+            SELECT
+                completion.id AS completion_id,
+                completion.user_id AS user_id,
+                challenge.*
+            FROM completions_temp AS completion
+            JOIN challenges AS challenge
+                ON challenge.id = completion.challenge_id
+            WHERE completion.user_id = ?
+            ORDER BY
+                challenge.points DESC,
+                challenge.name COLLATE NOCASE,
+                challenge.id
+            """,
+            (user_id,),
+            cur,
+        )
+        return [dict(row) for row in rows]
+
+    @staticmethod
+    def get_for_challenge(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> list[int]:
+        """Return IDs of users who have completed the challenge."""
+        rows = do_cmd_fetchall(
+            """
+            SELECT user_id
+            FROM completions_temp
+            WHERE challenge_id = ?
+            ORDER BY user_id
+            """,
+            (challenge_id,),
+            cur,
+        )
+        return [row["user_id"] for row in rows]
+
+    @staticmethod
+    def get_all(*, cur: sqlite3.Cursor | None = None) -> list[dict]:
+        """Return all completions with their full challenge information."""
+        rows = do_cmd_fetchall(
+            """
+            SELECT
+                completion.id AS completion_id,
+                completion.user_id AS user_id,
+                challenge.*
+            FROM completions_temp AS completion
+            JOIN challenges AS challenge
+                ON challenge.id = completion.challenge_id
+            ORDER BY
+                challenge.points DESC,
+                challenge.name COLLATE NOCASE,
+                completion.user_id
+            """,
+            (),
+            cur,
+        )
+        return [dict(row) for row in rows]
+
+    # @staticmethod
+    # def clear_for_user(user_id: int, *, cur: sqlite3.Cursor | None = None) -> int:
+    #     return do_cmd("DELETE FROM completions_temp WHERE user_id = ?", (user_id,), cur).rowcount
+
+    # @staticmethod
+    # def clear_for_challenge(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> int:
+    #     return do_cmd("DELETE FROM completions_temp WHERE challenge_id = ?", (challenge_id,), cur).rowcount

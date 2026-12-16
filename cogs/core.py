@@ -17,14 +17,12 @@ from modules import activity, badges, general, role_management, verification
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.5-1'
+VERSION = 'v6.2.6'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- some internal stuff preparation for rttcs+p1 step 2
-- idfk added .moot
-- activity checks are now every 15 miuntes instead of 45 cuz it's all bot-side now
+- some internal stuff preparation for rttcs+p1 step 2, like a lot of it
 """
 
 

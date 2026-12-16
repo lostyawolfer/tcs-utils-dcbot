@@ -326,232 +326,328 @@ async def _place_custom_roles(
     await guild.edit_role_positions(position_map, reason=reason)
 
 
+
+
+from database.controller import Challenges, ChallengeCompletionsTemp
+
+
+RULE_DIVIDER = "<:rule_divider:1571680748463726652>"
+
+RULE_PREFIXES = {
+    -1: "plain",
+    0: "n_a",
+    1: "no",
+    2: "restricted",
+    3: "yes",
+    4: "required",
+}
+
+DIFFICULTY_EMOJIS = {
+    "npc": "<:difficulty_0_npc:1493380457935667340>",
+    "normal": "<:difficulty_1_normal:1574371177554640956>",
+    "hard": "<:difficulty_2_hard:1574371181165809694>",
+    "insane": "<:difficulty_3_insane:1574371184747872457>",
+    "extreme": "<:difficulty_4_extreme:1574371189013348445>",
+    "brutal": "<:difficulty_5_brutal:1574371200447029318>",
+    "masochistic": "<:difficulty_6_masochistic:1574371204188606594>",
+    "legendary": "<:difficulty_7_legendary:1574371208093245530>",
+    "godlike": "<:difficulty_8_godlike:1574371210941308928>",
+    "legacy": "<:difficulty_1_legacy:1574449183547728002>",
+}
+
+RNG_EMOJIS = {
+    -1: "<:rng:1574948860021702869>",
+    0: "<:rng_0_minimal:1575958032053968987>",
+    1: "<:rng_1_low:1575958034214031440>",
+    2: "<:rng_2_medium:1575958037825462283>",
+    3: "<:rng_3_high:1575958040320938234>",
+    4: "<:rng_4_very_high:1575966835571171488>",
+    5: "<:rng_5_absurd:1575966864557740223>",
+}
+
+RNG_NAMES = {
+    -1: "unknown",
+    0: "minimal",
+    1: "low",
+    2: "medium",
+    3: "high",
+    4: "very high",
+    5: "absurd",
+}
+
+
+def _guild_emoji(guild: discord.Guild, name: str) -> str:
+    emoji = discord.utils.get(guild.emojis, name=name)
+    if emoji is None:
+        raise ValueError(f"missing server emoji: `{name}`")
+    return str(emoji)
+
+
+def _challenge_icon(guild: discord.Guild, stored_icon: str | None) -> str | None:
+    if not stored_icon:
+        return _guild_emoji(guild, "badge_placeholder_custom_npc")
+
+    stored_icon = stored_icon.strip()
+    if re.fullmatch(r"<a?:[A-Za-z0-9_]+:\d+>", stored_icon):
+        return stored_icon
+
+    if stored_icon.isdigit():
+        emoji = discord.utils.get(guild.emojis, id=int(stored_icon))
+        if emoji is not None:
+            return str(emoji)
+
+    return _guild_emoji(guild, stored_icon)
+
+
+def _rule_emoji(guild: discord.Guild, rule_name: str, value: int) -> str:
+    prefix = RULE_PREFIXES.get(value, "plain")
+    return _guild_emoji(guild, f"{prefix}_{rule_name}")
+
+
+def _format_rules(guild: discord.Guild, challenge: dict) -> str:
+    parts = [
+        _rule_emoji(guild, "rift", challenge["rule_rift"]),
+        _rule_emoji(guild, "prerun_shop", challenge["rule_shop"]),
+        _rule_emoji(guild, "stardust_shop", challenge["rule_stardust"]),
+        RULE_DIVIDER,
+        _rule_emoji(guild, "glitch_fragment", challenge["rule_glitch_fragments"]),
+        _rule_emoji(guild, "tanking", challenge["rule_tanking"]),
+        _rule_emoji(guild, "crucifix", challenge["rule_crucifix"]),
+        _rule_emoji(guild, "revive", challenge["rule_revives"]),
+    ]
+
+    # Restricted lotus rules use the more specific lotus-doors icon.
+    lotus_name = "lotus_doors" if challenge["rule_lotus"] == 2 else "lotus"
+    parts.append(_rule_emoji(guild, lotus_name, challenge["rule_lotus"]))
+
+    parts.extend(
+        [
+            RULE_DIVIDER,
+            _rule_emoji(guild, "saving", challenge["rule_saving"]),
+            _rule_emoji(guild, "multiplayer", challenge["rule_multiplayer"]),
+        ]
+    )
+
+    admin_panel = challenge["rule_admin_panel"]
+    if admin_panel in (3, 4):
+        parts.extend([RULE_DIVIDER, _rule_emoji(guild, "admin_panel", admin_panel)])
+
+    return "".join(parts)
+
+
+def _difficulty(points: int) -> tuple[str, str, str]:
+    if points <= 0:
+        return DIFFICULTY_EMOJIS["npc"], "0", "NPC"
+    if points <= 2:
+        return DIFFICULTY_EMOJIS["normal"], str(points), "normal"
+    if points <= 4:
+        return DIFFICULTY_EMOJIS["hard"], str(points), "hard"
+    if points <= 7:
+        return DIFFICULTY_EMOJIS["insane"], str(points), "insane"
+    if points <= 10:
+        return DIFFICULTY_EMOJIS["extreme"], str(points), "extreme"
+    if points <= 13:
+        return DIFFICULTY_EMOJIS["brutal"], str(points), "brutal"
+    if points <= 17:
+        return DIFFICULTY_EMOJIS["masochistic"], str(points), "masochistic"
+    if points <= 23:
+        return DIFFICULTY_EMOJIS["legendary"], str(points), "legendary"
+    return DIFFICULTY_EMOJIS["godlike"], "24+", "godlike"
+
+
+def _format_difficulty(challenge: dict) -> str:
+    challenge_type = challenge["challenge_type"]
+
+    if challenge_type == 0:
+        line = f"-# {DIFFICULTY_EMOJIS['npc']} **joke badge**"
+    elif challenge_type == -1:
+        line = f"-# {DIFFICULTY_EMOJIS['legacy']} **legacy badge**"
+    elif challenge_type == -2:
+        line = f"-# {DIFFICULTY_EMOJIS['legacy']} **test challenge**"
+    else:
+        emoji, points, name = _difficulty(challenge["points"])
+        point_label = "pt" if challenge["points"] == 1 else "pts"
+        line = f"-# {emoji} {points}{point_label} **{name}**"
+
+    upgrade_of_id = challenge.get("upgrade_of_id")
+    if upgrade_of_id is not None:
+        parent = Challenges.get(upgrade_of_id)
+        if parent is not None:
+            line += f" 〃 upgrade of **{parent['name']}**"
+
+    return line
+
+
+def _format_challenge(guild: discord.Guild, challenge: dict) -> str:
+    icon = _challenge_icon(guild, challenge.get("icon_emoji"))
+    description = "\n".join(f"> {line}" for line in challenge["description"].splitlines())
+
+    extra_rules = []
+    if challenge.get("extra_rule_dying"):
+        extra_rules.extend(f"-# {line}" for line in challenge["extra_rule_dying"].splitlines())
+    if challenge.get("extra_rules_other"):
+        extra_rules.extend(f"-# {line}" for line in challenge["extra_rules_other"].splitlines())
+
+    rng_type = challenge["rng_type"]
+    rng_icon = RNG_EMOJIS.get(rng_type, RNG_EMOJIS[-1])
+    rng_name = RNG_NAMES.get(rng_type, "unknown")
+    rng_line = f"-# {rng_icon} rng impact: **{rng_name}**"
+    if challenge.get("rng_info"):
+        rng_line += f" ({challenge['rng_info']})"
+
+    victor_count = len(ChallengeCompletionsTemp.get_for_challenge(challenge["id"]))
+    victor_label = "victor" if victor_count == 1 else "victors"
+
+    return "\n".join(
+        [
+            f"# {icon} {challenge['name']}",
+            description,
+            _format_rules(guild, challenge),
+            *extra_rules,
+            "-# ** **",
+            rng_line,
+            _format_difficulty(challenge),
+            f"-# 🎉 **{victor_count}** {victor_label}",
+        ]
+    )
+
+
+def _find_challenge(guild: discord.Guild, query: str) -> dict | None:
+    query = query.strip()
+
+    if query.isdigit():
+        challenge = Challenges.get(int(query))
+        if challenge is not None:
+            return challenge
+
+    challenge = Challenges.get_by_name(query)
+    if challenge is not None:
+        return challenge
+
+    role = None
+    role_mention = re.fullmatch(r"<@&(\d+)>", query)
+    if role_mention:
+        role = guild.get_role(int(role_mention.group(1)))
+    else:
+        role = next((candidate for candidate in guild.roles if candidate.name.casefold() == query.casefold()), None)
+
+    role_name = role.name if role is not None else query
+    folded_role_name = role_name.casefold()
+
+    # Prefer the longest matching challenge name in case one challenge's name
+    # is contained within another challenge's name.
+    matches = [candidate for candidate in Challenges.get_all() if candidate["name"].casefold() in folded_role_name]
+    return max(matches, key=lambda candidate: len(candidate["name"]), default=None)
+
+
+
+
+def parse_challenge_rules(rules: str) -> dict[str, int]:
+    _rule_emoji_pattern = re.compile(r"<:([A-Za-z0-9_]+):(\d+)>")
+    _rule_divider_pattern = re.compile(r"<:rule_divider:\d+>")
+
+    _rule_prefixes = {
+        "n_a": 0,
+        "no": 1,
+        "restricted": 2,
+        "yes": 3,
+        "required": 4,
+    }
+
+    RULE_COLUMNS = {
+        "rift": "rule_rift",
+        "prerun_shop": "rule_shop",
+        "stardust_shop": "rule_stardust",
+        "revive": "rule_revives",
+        "lotus": "rule_lotus",
+        "lotus_doors": "rule_lotus",
+        "glitch_fragment": "rule_glitch_fragments",
+        "tanking": "rule_tanking",
+        "crucifix": "rule_crucifix",
+        "saving": "rule_saving",
+        "multiplayer": "rule_multiplayer",
+        "admin_panel": "rule_admin_panel",
+    }
+
+    remaining = _rule_divider_pattern.sub("", rules)
+    fields: dict[str, int] = {}
+    position = 0
+    found_emoji = False
+
+    for match in _rule_emoji_pattern.finditer(remaining):
+        # Reject arbitrary text between emoji, but allow whitespace.
+        if remaining[position : match.start()].strip():
+            raise ValueError("кules may only contain rule emoji and dividers")
+
+        found_emoji = True
+        emoji_name = match.group(1)
+
+        for prefix, value in _rule_prefixes.items():
+            rule_prefix = f"{prefix}_"
+            if emoji_name.startswith(rule_prefix):
+                rule_name = emoji_name[len(rule_prefix) :]
+                break
+        else:
+            raise ValueError(f"unknown rule emoji: `{emoji_name}`")
+
+        column = RULE_COLUMNS.get(rule_name)
+        if column is None:
+            raise ValueError(f"unsupported challenge rule: `{emoji_name}`")
+
+        previous_value = fields.get(column)
+        if previous_value is not None and previous_value != value:
+            raise ValueError(
+                f"conflicting emoji were provided for `{column}`"
+            )
+
+        fields[column] = value
+        position = match.end()
+
+    if remaining[position:].strip():
+        raise ValueError("rules may only contain rule emoji and dividers")
+
+    if not found_emoji:
+        raise ValueError("provide at least one rule emoji")
+
+    return fields
+
+
 class ChallengesCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.command()
+    @commands.command(aliases=['add_challenge'])
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def create_challenge(
-        self,
-        ctx: commands.Context,
-        points: int,
-        *,
-        name: str,
-    ):
-        """
-        Usage:
-            .create_challenge <points> <challenge name>
-
-        Example:
-            .create_challenge 6 Tick Tock
-        """
-        guild = ctx.guild
-        if guild is None:
-            await ctx.send("❌ this command can only be used in a server")
-            return
-
-        if points < 0:
-            await ctx.send("❌ points must be 0 or higher")
-            return
-
-        status = await ctx.send(
-            f"⏳ creating challenge roles for **{name}** "
-            f"(**{points}** points)..."
-        )
-
-        headers = {
-            "badges": _find_header_role(guild, CATEGORY_BADGES),
-            "display": _find_header_role(guild, CATEGORY_DISPLAY),
-            "pingable": _find_header_role(guild, CATEGORY_PINGABLE),
-        }
-
-        missing = [key for key, role in headers.items() if role is None]
-        if missing:
-            await status.edit(
-                content=(
-                    "❌ missing required header role(s): "
-                    + ", ".join(f"`{m}`" for m in missing)
-                ),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-            return
-
-        visuals = _visuals_for_points(points)
-        reason = (
-            f"challenge creation by {ctx.author} "
-            f"for {name} ({points} points)"
-        )
-
-        badge_name = f"🆕{visuals.badge_prefix} {name} /+{points}/"
-        display_name = f"🆕👁 {name}"
-        pingable_name = f"🆕 {name} /{points}/{visuals.pingable_suffix}"
-
-        errors: list[str] = []
-        notes: list[str] = []
-        created_roles: dict[str, discord.Role] = {}
-
-        # Step 1: create the roles.
+    async def create_challenge(self, ctx: commands.Context, challenge_type, name, description, rules, points: int):
+        await ctx.send('-# *THIS IS A TEST COMMAND!!!*')
+        challenge_types = ('test', 'legacy', 'joke', 'official', 'custom')
+        if not challenge_type in challenge_types: return await ctx.send(f"challenge type must be in {challenge_types}")
         try:
-            created_roles["badges"] = await guild.create_role(
-                name=badge_name,
-                mentionable=False,
-                reason=reason,
-            )
-            created_roles["display"] = await guild.create_role(
-                name=display_name,
-                mentionable=False,
-                reason=reason,
-            )
-            created_roles["pingable"] = await guild.create_role(
-                name=pingable_name,
-                mentionable=True,
-                reason=reason,
-            )
-        except discord.Forbidden:
-            await status.edit(
-                content=(
-                    "❌ missing permissions to create roles. "
-                    "Check `Manage Roles` and bot role hierarchy."
-                ),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-            return
-        except discord.HTTPException as e:
-            await status.edit(
-                content=f"❌ failed to create roles: `{e}`",
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-            return
+            rule_fields = parse_challenge_rules(rules)
+        except ValueError as e:
+            return await ctx.send(f'{e}')
+        real_challenge_type = challenge_types.index(challenge_type) - 2
+        ch_id = Challenges.create(name, description, points, real_challenge_type, **rule_fields)
+        return await ctx.send(f'added challenge id {ch_id}')
 
-        # Step 2: style the badge + pingable roles with the proper colours.
-        try:
-            await _apply_visuals_to_role(
-                created_roles["badges"],
-                visuals,
-                reason=reason,
-            )
-        except discord.Forbidden:
-            errors.append("❌ could not apply colors to the badge role")
-        except discord.HTTPException as e:
-            errors.append(f"❌ failed to apply colors to the badge role: `{e}`")
+    @commands.command(aliases=["challenge"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def view_challenge(self, ctx: commands.Context, *, query: str):
+        challenge = _find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
 
         try:
-            await _apply_visuals_to_role(
-                created_roles["pingable"],
-                visuals,
-                reason=reason,
-            )
-        except discord.Forbidden:
-            errors.append("❌ could not apply colors to the pingable role")
-        except discord.HTTPException as e:
-            errors.append(f"❌ failed to apply colors to the pingable role: `{e}`")
+            output = _format_challenge(ctx.guild, challenge)
+        except ValueError as error:
+            return await ctx.send(str(error))
 
-        # Step 3: set the display badge icon from the server emoji.
-        try:
-            icon_bytes = await _emoji_bytes_by_name(guild, visuals.icon_emoji_name)
-            if icon_bytes is None:
-                notes.append(
-                    f"⚠️ could not find or read emoji "
-                    f"`:{visuals.icon_emoji_name}:`, so no display role icon was set"
-                )
-            else:
-                await created_roles["display"].edit(
-                    display_icon=icon_bytes,
-                    reason=reason,
-                )
-        except discord.Forbidden:
-            errors.append("❌ could not set the display badge icon")
-        except discord.HTTPException as e:
-            errors.append(f"❌ failed to set the display badge icon: `{e}`")
+        if len(output) > 2000:
+            return await ctx.send("the formatted challenge is more than 2k chars")
 
-        # Step 4: place the badge role among custom badge roles, sorted by points.
-        try:
-            badges_header = headers["badges"]
-            assert badges_header is not None
-
-            _divider, existing_custom_badges = _custom_divider_and_roles(
-                guild, badges_header
-            )
-            final_custom_badges = existing_custom_badges + [created_roles["badges"]]
-            final_custom_badges.sort(key=_custom_sort_key)
-
-            await _place_custom_roles(
-                guild,
-                badges_header,
-                final_custom_badges,
-                reason=reason,
-            )
-        except discord.Forbidden:
-            errors.append("❌ could not move the badge role into its section")
-        except Exception as e:
-            errors.append(f"❌ failed to place the badge role: `{e}`")
-
-        # Step 5: place the display badge role at the end of the custom display subsection.
-        try:
-            display_header = headers["display"]
-            assert display_header is not None
-
-            _divider, existing_custom_display = _custom_divider_and_roles(
-                guild, display_header
-            )
-            final_custom_display = existing_custom_display + [created_roles["display"]]
-
-            await _place_custom_roles(
-                guild,
-                display_header,
-                final_custom_display,
-                reason=reason,
-            )
-        except discord.Forbidden:
-            errors.append("❌ could not move the display badge role into its section")
-        except Exception as e:
-            errors.append(f"❌ failed to place the display badge role: `{e}`")
-
-        # Step 6: place the pingable role among custom pingable roles, sorted by points.
-        try:
-            pingable_header = headers["pingable"]
-            assert pingable_header is not None
-
-            _divider, existing_custom_pingables = _custom_divider_and_roles(
-                guild, pingable_header
-            )
-            final_custom_pingables = (
-                existing_custom_pingables + [created_roles["pingable"]]
-            )
-            final_custom_pingables.sort(key=_custom_sort_key)
-
-            await _place_custom_roles(
-                guild,
-                pingable_header,
-                final_custom_pingables,
-                reason=reason,
-            )
-        except discord.Forbidden:
-            errors.append("❌ could not move the pingable role into its section")
-        except Exception as e:
-            errors.append(f"❌ failed to place the pingable role: `{e}`")
-
-        lines = [
-            f"✅ challenge roles created for **{name}** (**{points}** points)",
-            f"• badge: {created_roles['badges'].mention}",
-            f"• display: {created_roles['display'].mention}",
-            f"• pingable: {created_roles['pingable'].mention}",
-        ]
-
-        if notes:
-            lines.append("")
-            lines.extend(notes)
-
-        if errors:
-            lines.append("")
-            lines.extend(errors)
-
-        await status.edit(
-            content="\n".join(lines),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        return await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot: commands.Bot):
