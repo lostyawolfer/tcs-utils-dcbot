@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 import discord
 from discord.ext import commands
+
+import database.controller
 from modules import general
 from modules.badges import badge_emoji_for_name
 from database.controller import Challenges, ChallengeCompletionsTemp
@@ -628,7 +630,9 @@ class ChallengesCog(commands.Cog):
         except ValueError as e:
             return await ctx.send(f'{e}')
         real_challenge_type = challenge_types.index(challenge_type) - 2
-        ch_id = Challenges.create(name, description, points, real_challenge_type, **rule_fields)
+        with database.controller.db_cursor() as cur:
+            ch_id = Challenges.create(name, description, points, real_challenge_type, **rule_fields, cur=cur)
+            Challenges.update(ch_id, cur=cur, challenge_creator=author, rng_type=rng, rng_info=rng_info)
         return await ctx.send(f'added {challenge_type} challenge id `{ch_id}` called "{name}"')
 
     @commands.command(aliases=["challenge", 'ch'])
