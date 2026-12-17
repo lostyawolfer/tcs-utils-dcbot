@@ -166,7 +166,7 @@ class ModerationCog(commands.Cog):
     @general.has_perms('moderate_members')
     async def unwarn(self, ctx, member: discord.Member = None, warn_id: int = None):
         if member is None:
-            return await ctx.send("you didnt specify who to warn")
+            return await ctx.send("you didnt specify who to unwarn and what warn to remove")
         if warn_id is None:
             return await ctx.send("you didn't specify warn id")
         return await moderation.unwarn(ctx, member, warn_id)

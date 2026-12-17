@@ -159,8 +159,7 @@ def create_db():
                 
                 is_unobtainable INTEGER NOT NULL DEFAULT FALSE,
 
-                FOREIGN KEY(upgrade_of_id) REFERENCES challenges(id),
-                FOREIGN KEY(challenge_creator_id) REFERENCES members(user_id)
+                FOREIGN KEY(upgrade_of_id) REFERENCES challenges(id)
             )
         ''')
         cur.execute('''
