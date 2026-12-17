@@ -459,11 +459,11 @@ def _format_difficulty(challenge: dict) -> str:
     challenge_type = challenge["challenge_type"]
     points = challenge["points"]
     if challenge_type == 0:
-        emoji, name = {DIFFICULTY_EMOJIS['npc']}, "joke badge"
+        emoji, name = DIFFICULTY_EMOJIS['npc'], "joke badge"
     elif challenge_type == -1:
-        emoji, name = {DIFFICULTY_EMOJIS['legacy']}, "legacy badge"
+        emoji, name = DIFFICULTY_EMOJIS['legacy'], "legacy badge"
     elif challenge_type == -2:
-        emoji, name = {DIFFICULTY_EMOJIS['legacy']}, "test challenge"
+        emoji, name = DIFFICULTY_EMOJIS['legacy'], "test challenge"
     else:
         emoji, points, name = _difficulty(points)
     point_label = "pt" if challenge["points"] == 1 else "pts"
