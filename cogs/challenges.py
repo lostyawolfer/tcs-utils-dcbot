@@ -503,7 +503,7 @@ def _format_challenge(guild: discord.Guild, challenge: dict) -> str:
         [
             f"# {icon} {challenge['name']}",
             description,
-            f'# _format_rules(guild, challenge)',
+            f'# {_format_rules(guild, challenge)}',
             *extra_rules,
             "-# ** **",
             rng_line,
