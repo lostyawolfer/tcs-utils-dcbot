@@ -6,11 +6,11 @@ Hosts the role-creation flow that spawns the three roles for a new challenge
 import logging
 import re
 from dataclasses import dataclass
-
 import discord
 from discord.ext import commands
-
 from modules import general
+from modules.badges import badge_emoji_for_name
+from database.controller import Challenges, ChallengeCompletionsTemp
 
 log = logging.getLogger(__name__)
 
@@ -328,9 +328,6 @@ async def _place_custom_roles(
 
 
 
-from database.controller import Challenges, ChallengeCompletionsTemp
-
-
 RULE_DIVIDER = "<:rule_divider:1571680748463726652>"
 
 RULE_PREFIXES = {
@@ -383,7 +380,10 @@ def _guild_emoji(guild: discord.Guild, name: str) -> str:
     return str(emoji)
 
 
-def _challenge_icon(guild: discord.Guild, stored_icon: str | None) -> str | None:
+def _challenge_icon(guild: discord.Guild, challenge_name: str, stored_icon: str | None) -> str | None:
+    badge_emoji = badge_emoji_for_name(guild, challenge_name)
+    if badge_emoji is not None:
+        return str(badge_emoji)
     if not stored_icon:
         return _guild_emoji(guild, "badge_placeholder_custom_npc")
 
@@ -479,7 +479,7 @@ def _format_difficulty(challenge: dict) -> str:
 
 
 def _format_challenge(guild: discord.Guild, challenge: dict) -> str:
-    icon = _challenge_icon(guild, challenge.get("icon_emoji"))
+    icon = _challenge_icon(guild, challenge["name"], challenge.get("icon_emoji"))
     description_text = challenge["description"].replace(r"\n", "\n")
     description = "\n".join(f"> {line}" for line in description_text.splitlines())
 
@@ -555,7 +555,7 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
         "required": 4,
     }
 
-    RULE_COLUMNS = {
+    _rule_columns = {
         "rift": "rule_rift",
         "prerun_shop": "rule_shop",
         "stardust_shop": "rule_stardust",
@@ -578,7 +578,7 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
     for match in _rule_emoji_pattern.finditer(remaining):
         # Reject arbitrary text between emoji, but allow whitespace.
         if remaining[position : match.start()].strip():
-            raise ValueError("кules may only contain rule emoji and dividers")
+            raise ValueError("rules may only contain rule emoji and dividers")
 
         found_emoji = True
         emoji_name = match.group(1)
@@ -591,7 +591,7 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
         else:
             raise ValueError(f"unknown rule emoji: `{emoji_name}`")
 
-        column = RULE_COLUMNS.get(rule_name)
+        column = _rule_columns.get(rule_name)
         if column is None:
             raise ValueError(f"unsupported challenge rule: `{emoji_name}`")
 
@@ -617,12 +617,11 @@ class ChallengesCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.command(aliases=['add_challenge'])
+    @commands.command(aliases=['add_challenge', 'create', 'add'])
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def create_challenge(self, ctx: commands.Context, challenge_type, name, description, rules, points: int):
-        await ctx.send('-# *THIS IS A TEST COMMAND!!!*')
-        challenge_types = ('test', 'legacy', 'joke', 'official', 'custom')
+    async def create_challenge(self, ctx: commands.Context, challenge_type: str, name: str, points: int, description: str, rules: str, rng: int, rng_info: str, author: str):
+        challenge_types = ('test', 'legacy', 'joke', 'official', 'custom', 'giveaway')
         if not challenge_type in challenge_types: return await ctx.send(f"challenge type must be in {challenge_types}")
         try:
             rule_fields = parse_challenge_rules(rules)
@@ -630,9 +629,9 @@ class ChallengesCog(commands.Cog):
             return await ctx.send(f'{e}')
         real_challenge_type = challenge_types.index(challenge_type) - 2
         ch_id = Challenges.create(name, description, points, real_challenge_type, **rule_fields)
-        return await ctx.send(f'added challenge id {ch_id}')
+        return await ctx.send(f'added {challenge_type} challenge id `{ch_id}` called "{name}"')
 
-    @commands.command(aliases=["challenge"])
+    @commands.command(aliases=["challenge", 'ch'])
     @general.has_perms("owner")
     @general.try_bot_perms
     async def view_challenge(self, ctx: commands.Context, *, query: str):

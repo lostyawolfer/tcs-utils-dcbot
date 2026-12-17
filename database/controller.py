@@ -91,8 +91,11 @@ def create_db():
         cur.execute('''
             CREATE TABLE IF NOT EXISTS members(
                 user_id INTEGER PRIMARY KEY NOT NULL,
+                birthday_at INTEGER,
                 timezone INTEGER CHECK (timezone >= -12 AND timezone <= 12),
-                birthday_at INTEGER
+                worn_badge_id INTEGER,
+                
+                FOREIGN KEY (worn_badge_id) REFERENCES challenges(id) ON DELETE SET NULL
             )
         ''')
         cur.execute('''
@@ -126,17 +129,16 @@ def create_db():
 
         ### CHALLENGES ###
         # rule icon hierarchy: -1 not set, 0 not applicable, 1 not allowed, 2 restricted, 3 allowed, 4 required
-        # challenge types: 0 joke badge, 1 official, 2 custom, -1 legacy badge, -2 test badge
+        # challenge types: 0 joke badge, 1 official, 2 custom, 3 giveaway badge, -1 legacy badge, -2 test badge
         cur.execute('''
             CREATE TABLE IF NOT EXISTS challenges(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 upgrade_of_id INTEGER,
-                challenge_type INTEGER NOT NULL CHECK (challenge_type IN (0, 1, 2, -1, -2)),
+                challenge_type INTEGER NOT NULL CHECK (challenge_type IN (-2, -1, 0, 1, 2, 3)),
 
-                name TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL UNIQUE CHECK (char_length(name) <= 26),
                 description TEXT NOT NULL,
                 points INTEGER NOT NULL,
-                icon_emoji TEXT,
 
                 challenge_creator TEXT,
 
@@ -201,13 +203,12 @@ class Members:
     @staticmethod
     def get_message_count(user_id, start_timestamp = None, *, cur: sqlite3.Cursor = None):
         if start_timestamp is None:
-            cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ?'
+            cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ? AND channel_id != 0'
             args = user_id,
-            return do_cmd_fetchone(cmd, args, cur)[0]-1
         else:
-            cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ? AND sent_at >= ?'
+            cmd = 'SELECT COUNT(*) FROM messages WHERE user_id = ? AND channel_id != 0 AND sent_at >= ?'
             args = user_id, start_timestamp
-            return do_cmd_fetchone(cmd, args, cur)[0]
+        return do_cmd_fetchone(cmd, args, cur)[0]
 
     @staticmethod
     def get_last_message_at(user_id, *, cur: sqlite3.Cursor = None):
@@ -438,6 +439,11 @@ class Challenges:
     def set_unobtainable(challenge_id: int, unobtainable: bool = True, *, cur: sqlite3.Cursor | None = None) -> bool:
         """Soft-disable a challenge without deleting its completion history."""
         return Challenges.update(challenge_id, is_unobtainable=int(unobtainable), cur=cur)
+
+    @staticmethod
+    def delete(challenge_id: int, *, cur: sqlite3.Cursor | None = None):
+        do_cmd('DELETE FROM challenges WHERE id=?', (challenge_id,), cur)
+
 
 
 class ChallengeCompletionsTemp:
