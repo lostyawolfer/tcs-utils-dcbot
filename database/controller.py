@@ -136,7 +136,7 @@ def create_db():
                 upgrade_of_id INTEGER,
                 challenge_type INTEGER NOT NULL CHECK (challenge_type IN (-2, -1, 0, 1, 2, 3)),
 
-                name TEXT NOT NULL UNIQUE CHECK (char_length(name) <= 26),
+                name TEXT NOT NULL UNIQUE CHECK (length(name) <= 26),
                 description TEXT NOT NULL,
                 points INTEGER NOT NULL,
 
