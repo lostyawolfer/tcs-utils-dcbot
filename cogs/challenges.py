@@ -459,15 +459,15 @@ def _format_difficulty(challenge: dict) -> str:
     challenge_type = challenge["challenge_type"]
 
     if challenge_type == 0:
-        line = f"-# {DIFFICULTY_EMOJIS['npc']} **joke badge**"
+        emoji, name = {DIFFICULTY_EMOJIS['npc']}, "joke badge"
     elif challenge_type == -1:
-        line = f"-# {DIFFICULTY_EMOJIS['legacy']} **legacy badge**"
+        emoji, name = {DIFFICULTY_EMOJIS['legacy']}, "legacy badge"
     elif challenge_type == -2:
-        line = f"-# {DIFFICULTY_EMOJIS['legacy']} **test challenge**"
+        emoji, name = {DIFFICULTY_EMOJIS['legacy']}, "test challenge"
     else:
         emoji, points, name = _difficulty(challenge["points"])
-        point_label = "pt" if challenge["points"] == 1 else "pts"
-        line = f"-# {emoji} {points}{point_label} **{name}**"
+    point_label = "pt" if challenge["points"] == 1 else "pts"
+    line = f"-# {emoji} {points}{point_label} **{name}**"
 
     upgrade_of_id = challenge.get("upgrade_of_id")
     if upgrade_of_id is not None:
@@ -480,13 +480,14 @@ def _format_difficulty(challenge: dict) -> str:
 
 def _format_challenge(guild: discord.Guild, challenge: dict) -> str:
     icon = _challenge_icon(guild, challenge.get("icon_emoji"))
-    description = "\n".join(f"> {line}" for line in challenge["description"].splitlines())
+    description_text = challenge["description"].replace(r"\n", "\n")
+    description = "\n".join(f"> {line}" for line in description_text.splitlines())
 
     extra_rules = []
     if challenge.get("extra_rule_dying"):
-        extra_rules.extend(f"-# {line}" for line in challenge["extra_rule_dying"].splitlines())
+        extra_rules.extend(f"{line}" for line in challenge["extra_rule_dying"].splitlines())
     if challenge.get("extra_rules_other"):
-        extra_rules.extend(f"-# {line}" for line in challenge["extra_rules_other"].splitlines())
+        extra_rules.extend(f"{line}" for line in challenge["extra_rules_other"].splitlines())
 
     rng_type = challenge["rng_type"]
     rng_icon = RNG_EMOJIS.get(rng_type, RNG_EMOJIS[-1])
@@ -502,7 +503,7 @@ def _format_challenge(guild: discord.Guild, challenge: dict) -> str:
         [
             f"# {icon} {challenge['name']}",
             description,
-            _format_rules(guild, challenge),
+            f'# _format_rules(guild, challenge)',
             *extra_rules,
             "-# ** **",
             rng_line,

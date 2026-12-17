@@ -51,10 +51,16 @@ def do_cmd_fetchall(cmd: str, args: tuple, cur: sqlite3.Cursor = None):
         return cur.execute(cmd, args).fetchall()
 
 
-def custom_cmd(cmd, fetch: str | None):
-    if fetch == 'fetchone': return do_cmd_fetchone(cmd, ())
-    elif fetch == 'fetchall': return do_cmd_fetchall(cmd, ())
-    else: return do_cmd(cmd, ())
+def custom_cmd(cmd: str, fetch: str | None = None):
+    if fetch == "fetchone":
+        row = do_cmd_fetchone(cmd, ())
+        return dict(row) if row is not None else None
+
+    if fetch == "fetchall":
+        rows = do_cmd_fetchall(cmd, ())
+        return [dict(row) for row in rows]
+
+    return do_cmd(cmd, ())
 
 
 
