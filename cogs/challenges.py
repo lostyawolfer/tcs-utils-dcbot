@@ -646,11 +646,14 @@ def _format_challenge_message(
     )
 
     if is_joke:
-        completion_label = "badge owners"
+        completion_label = "badge owner" if victor_count == 1 else "badge owners"
     else:
         completion_label = "victor" if victor_count == 1 else "victors"
 
-    lines.append(f"-# 🎉 **{victor_count}** {completion_label}")
+    if victor_count >= 1:
+        lines.append(f"-# 🎉 **{victor_count}** {completion_label}")
+    else:
+        lines.append(f"-# 🎉 ***no** {completion_label} yet!*")
 
     return "\n".join(lines)
 
