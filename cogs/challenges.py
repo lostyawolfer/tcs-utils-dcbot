@@ -457,22 +457,26 @@ def _difficulty(points: int) -> tuple[str, str, str]:
     return DIFFICULTY_EMOJIS["godlike"], "24+", "godlike"
 
 
-def _format_difficulty(challenge: dict) -> str:
+def _format_difficulty(
+    challenge: dict, *, show_upgrade: bool = True
+) -> str:
     challenge_type = challenge["challenge_type"]
     points = challenge["points"]
+
     if challenge_type == 0:
-        emoji, name = DIFFICULTY_EMOJIS['npc'], "joke badge"
+        emoji, name = DIFFICULTY_EMOJIS["npc"], "joke badge"
     elif challenge_type == -1:
-        emoji, name = DIFFICULTY_EMOJIS['legacy'], "legacy badge"
+        emoji, name = DIFFICULTY_EMOJIS["legacy"], "legacy badge"
     elif challenge_type == -2:
-        emoji, name = DIFFICULTY_EMOJIS['legacy'], "test challenge"
+        emoji, name = DIFFICULTY_EMOJIS["legacy"], "test challenge"
     else:
         emoji, points, name = _difficulty(points)
-    point_label = "pt" if challenge["points"] == 1 else "pts"
+
+    point_label = "pt" if points == 1 else "pts"
     line = f"-# {emoji} {points}{point_label} **{name}**"
 
     upgrade_of_id = challenge.get("upgrade_of_id")
-    if upgrade_of_id is not None:
+    if show_upgrade and upgrade_of_id is not None:
         parent = Challenges.get(upgrade_of_id)
         if parent is not None:
             line += f" 〃 upgrade of **{parent['name']}**"
@@ -480,40 +484,268 @@ def _format_difficulty(challenge: dict) -> str:
     return line
 
 
-def _format_challenge(guild: discord.Guild, challenge: dict) -> str:
-    icon = _challenge_icon(guild, challenge["name"], challenge.get("icon_emoji"))
+STAR_UPGRADE_LINE = (
+    "-# <:star_completion:1453452694592159925> ***STAR UPGRADE***"
+)
+ULTIMATE_UPGRADE_LINE = (
+    "-# <:star_pure_completion:1453452636618752214> "
+    "***ULTIMATE UPGRADE***"
+)
+PROOF_FOOTER = (
+    "-# exceptions can be made in certain situations if the partial or "
+    "incorrect proof provided is good enough to verify legitimacy of the "
+    "completion"
+)
+
+
+def _get_challenge_branch(
+    challenge: dict,
+) -> tuple[dict, list[tuple[dict, int]], list[dict]]:
+    """Return the base challenge, recursive upgrades, and legacy badges.
+
+    Upgrade depths start at 1. Depth 1 is a star upgrade; deeper upgrades
+    are displayed as ultimate upgrades.
+    """
+    # A directly requested legacy badge is intentionally standalone.
+    if challenge["challenge_type"] == -1:
+        return challenge, [], []
+
+    all_challenges = Challenges.get_all()
+    by_id = {candidate["id"]: candidate for candidate in all_challenges}
+
+    # Asking for any upgrade behaves as though the base was requested.
+    root = challenge
+    seen: set[int] = set()
+
+    while root.get("upgrade_of_id") is not None:
+        if root["id"] in seen:
+            raise ValueError("a cycle was detected in the upgrade links")
+
+        seen.add(root["id"])
+        parent_id = root["upgrade_of_id"]
+        parent = by_id.get(parent_id)
+
+        if parent is None:
+            raise ValueError(
+                f"challenge `{root['name']}` links to missing "
+                f"challenge ID `{parent_id}`"
+            )
+
+        root = parent
+
+    children: dict[int, list[dict]] = {}
+    for candidate in all_challenges:
+        parent_id = candidate.get("upgrade_of_id")
+        if parent_id is not None:
+            children.setdefault(parent_id, []).append(candidate)
+
+    for siblings in children.values():
+        siblings.sort(
+            key=lambda item: (
+                item["points"],
+                item["name"].casefold(),
+                item["id"],
+            )
+        )
+
+    upgrades: list[tuple[dict, int]] = []
+    legacy_badges: list[dict] = []
+    visited = {root["id"]}
+
+    def visit(parent: dict, depth: int) -> None:
+        for child in children.get(parent["id"], []):
+            if child["id"] in visited:
+                raise ValueError("a cycle was detected in the upgrade links")
+
+            visited.add(child["id"])
+
+            if child["challenge_type"] == -1:
+                legacy_badges.append(child)
+                continue
+
+            # Appending before recursing guarantees parents appear first.
+            upgrades.append((child, depth))
+            visit(child, depth + 1)
+
+    visit(root, 1)
+    legacy_badges.sort(key=lambda item: item["name"].casefold())
+
+    return root, upgrades, legacy_badges
+
+
+def _format_challenge_message(
+    guild: discord.Guild,
+    challenge: dict,
+    *,
+    upgrade_depth: int | None = None,
+) -> str:
+    """Format either the base challenge or one upgrade entry."""
+    icon = _challenge_icon(
+        guild,
+        challenge["name"],
+        challenge.get("icon_emoji"),
+    )
+    heading = "##" if upgrade_depth is not None else "#"
+
     description_text = challenge["description"].replace(r"\n", "\n")
-    description = "\n".join(f"> {line}" for line in description_text.splitlines())
-
-    extra_rules = []
-    if challenge.get("extra_rule_dying"):
-        extra_rules.extend(f"{line}" for line in challenge["extra_rule_dying"].splitlines())
-    if challenge.get("extra_rules_other"):
-        extra_rules.extend(f"{line}" for line in challenge["extra_rules_other"].splitlines())
-
-    rng_type = challenge["rng_type"]
-    rng_icon = RNG_EMOJIS.get(rng_type, RNG_EMOJIS[-1])
-    rng_name = RNG_NAMES.get(rng_type, "unknown")
-    rng_line = f"-# {rng_icon} rng impact: **{rng_name}**"
-    if challenge.get("rng_info"):
-        rng_line += f" ({challenge['rng_info']})"
-
-    victor_count = len(ChallengeCompletionsTemp.get_for_challenge(challenge["id"]))
-    victor_label = "victor" if victor_count == 1 else "victors"
-
-    return "\n".join(
-        [
-            f"# {icon} {challenge['name']}",
-            description,
-            f'# {_format_rules(guild, challenge)}',
-            *extra_rules,
-            "-# ** **",
-            rng_line,
-            _format_difficulty(challenge),
-            f"-# 🎉 **{victor_count}** {victor_label}",
-        ]
+    description = "\n".join(
+        f"> {line}" for line in description_text.splitlines()
     )
 
+    lines = [f"{heading} {icon} {challenge['name']}"]
+    if description:
+        lines.append(description)
+
+    creator = challenge.get("challenge_creator")
+    if creator:
+        lines.append(f"-# by {creator}")
+
+    is_joke = challenge["challenge_type"] == 0
+    is_upgrade = upgrade_depth is not None
+
+    if not is_joke and not is_upgrade:
+        lines.append(f"# {_format_rules(guild, challenge)}")
+
+        for field in ("extra_rule_dying", "extra_rules_other"):
+            extra_rules = challenge.get(field)
+            if extra_rules:
+                extra_rules = extra_rules.replace(r"\n", "\n")
+                lines.extend(extra_rules.splitlines())
+
+        lines.append("-# ** **")
+    elif not is_joke:
+        # Upgrades do not repeat their rule icons or extra rules.
+        lines.append("-# ** **")
+
+    if not is_joke:
+        rng_type = challenge["rng_type"]
+        rng_icon = RNG_EMOJIS.get(rng_type, RNG_EMOJIS[-1])
+        rng_name = (
+            "unrated"
+            if rng_type == -1
+            else RNG_NAMES.get(rng_type, "unknown")
+        )
+        rng_line = f"-# {rng_icon} rng impact: **{rng_name}**"
+
+        if challenge.get("rng_info"):
+            rng_line += f" ({challenge['rng_info']})"
+
+        lines.append(rng_line)
+        lines.append(
+            _format_difficulty(challenge, show_upgrade=False)
+        )
+    else:
+        # Joke badges always use this exact difficulty representation.
+        lines.append(
+            f"-# {DIFFICULTY_EMOJIS['npc']} 0pts **joke badge**"
+        )
+
+    victor_count = len(
+        ChallengeCompletionsTemp.get_for_challenge(challenge["id"])
+    )
+
+    if is_joke:
+        completion_label = "badge owners"
+    else:
+        completion_label = "victor" if victor_count == 1 else "victors"
+
+    lines.append(f"-# 🎉 **{victor_count}** {completion_label}")
+
+    return "\n".join(lines)
+
+
+def _format_upgrades_message(
+    guild: discord.Guild,
+    upgrades: list[tuple[dict, int]],
+    legacy_badges: list[dict],
+) -> str:
+    lines = [
+        "-# ** **",
+        "## **        ** ⬆️ upgrades",
+    ]
+
+    if len(legacy_badges) == 1:
+        lines.append(
+            "-# *this challenge has a legacy badge: "
+            f"{legacy_badges[0]['name']}*"
+        )
+    elif legacy_badges:
+        names = ", ".join(
+            legacy["name"] for legacy in legacy_badges
+        )
+        lines.append(
+            f"-# *this challenge has legacy badges: {names}*"
+        )
+
+    if not upgrades and not legacy_badges:
+        lines.append("-# ** **")
+
+    for upgrade, depth in upgrades:
+        lines.append("-# ** **")
+        lines.append(
+            STAR_UPGRADE_LINE
+            if depth == 1
+            else ULTIMATE_UPGRADE_LINE
+        )
+        lines.append(
+            _format_challenge_message(
+                guild,
+                upgrade,
+                upgrade_depth=depth,
+            )
+        )
+
+    return "\n".join(lines)
+
+
+def _format_proof_message(challenges: list[dict]) -> str:
+    lines = [
+        "-# ** **",
+        "## **        ** 🛡️ how to prove",
+    ]
+
+    # Identical proof requirements are combined into one section.
+    groups: dict[tuple[str, str], list[str]] = {}
+
+    for challenge in challenges:
+        singleplayer = challenge["how_to_prove_singleplayer"]
+        multiplayer = challenge["how_to_prove_multiplayer"]
+        singleplayer = singleplayer.replace(r"\n", "\n").strip()
+        multiplayer = multiplayer.replace(r"\n", "\n").strip()
+
+        key = (singleplayer, multiplayer)
+        groups.setdefault(key, []).append(challenge["name"])
+
+    # Names are only necessary when different proof sections exist.
+    show_names = len(groups) > 1
+
+    for (singleplayer, multiplayer), names in groups.items():
+        if show_names:
+            formatted_names = ", ".join(
+                f"**{name}**" for name in names
+            )
+            lines.append(f"### \\- {formatted_names}")
+
+        lines.append(f"**singleplayer:** {singleplayer}")
+        lines.append(f"**multiplayer:** {multiplayer}")
+
+    lines.append(PROOF_FOOTER)
+    return "\n".join(lines)
+
+
+def _format_challenge(
+    guild: discord.Guild,
+    challenge: dict,
+) -> list[str]:
+    root, upgrades, legacy_badges = _get_challenge_branch(challenge)
+    branch = [root, *(upgrade for upgrade, _ in upgrades)]
+
+    return [
+        _format_challenge_message(guild, root),
+        _format_upgrades_message(guild, upgrades, legacy_badges),
+        _format_proof_message(branch),
+        "-# ** **",
+    ]
 
 def _find_challenge(guild: discord.Guild, query: str) -> dict | None:
     query = query.strip()
@@ -644,14 +876,26 @@ class ChallengesCog(commands.Cog):
             return await ctx.send("challenge not found")
 
         try:
-            output = _format_challenge(ctx.guild, challenge)
+            messages = _format_challenge(ctx.guild, challenge)
         except ValueError as error:
             return await ctx.send(str(error))
 
-        if len(output) > 2000:
-            return await ctx.send("the formatted challenge is more than 2k chars")
+        oversized = [
+            f"message {index} ({len(content)} characters)"
+            for index, content in enumerate(messages, start=1)
+            if len(content) > 2000
+        ]
+        if oversized:
+            return await ctx.send(
+                "cannot post this challenge because "
+                + ", ".join(oversized)
+                + " exceeds Discord's 2000-character limit"
+            )
 
-        return await ctx.send(output, allowed_mentions=discord.AllowedMentions.none())
+        # Check lengths before sending anything, avoiding partial channels
+        # when one of the four messages is too large.
+        for content in messages:
+            await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot: commands.Bot):
