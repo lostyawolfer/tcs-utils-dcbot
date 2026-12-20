@@ -13,6 +13,7 @@ import database.controller
 from modules import general
 from modules.badges import badge_emoji_for_name
 from database.controller import Challenges, ChallengeCompletionsTemp
+from sqlite3 import IntegrityError as SQLiteIntegrityError
 
 log = logging.getLogger(__name__)
 
@@ -498,9 +499,7 @@ PROOF_FOOTER = (
 )
 
 
-def _get_challenge_branch(
-    challenge: dict,
-) -> tuple[dict, list[tuple[dict, int]], list[dict]]:
+def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]], list[dict]]:
     """Return the base challenge, recursive upgrades, and legacy badges.
 
     Upgrade depths start at 1. Depth 1 is a star upgrade; deeper upgrades
@@ -515,14 +514,15 @@ def _get_challenge_branch(
 
     # Asking for any upgrade behaves as though the base was requested.
     root = challenge
+    root_id: int = root["id"]
     seen: set[int] = set()
 
     while root.get("upgrade_of_id") is not None:
         if root["id"] in seen:
             raise ValueError("a cycle was detected in the upgrade links")
 
-        seen.add(root["id"])
-        parent_id = root["upgrade_of_id"]
+        seen.add(root_id)
+        parent_id: int = root["upgrade_of_id"]
         parent = by_id.get(parent_id)
 
         if parent is None:
@@ -533,6 +533,7 @@ def _get_challenge_branch(
 
         root = parent
 
+    root_id: int = root["id"]
     children: dict[int, list[dict]] = {}
     for candidate in all_challenges:
         parent_id = candidate.get("upgrade_of_id")
@@ -550,7 +551,7 @@ def _get_challenge_branch(
 
     upgrades: list[tuple[dict, int]] = []
     legacy_badges: list[dict] = []
-    visited = {root["id"]}
+    visited = {root_id}
 
     def visit(parent: dict, depth: int) -> None:
         for child in children.get(parent["id"], []):
@@ -665,20 +666,13 @@ def _format_upgrades_message(
     ]
 
     if len(legacy_badges) == 1:
-        lines.append(
-            "-# *this challenge has a legacy badge: "
-            f"{legacy_badges[0]['name']}*"
-        )
+        lines.append(f"-# *this challenge has a legacy badge: {legacy_badges[0]['name']}*")
     elif legacy_badges:
-        names = ", ".join(
-            legacy["name"] for legacy in legacy_badges
-        )
-        lines.append(
-            f"-# *this challenge has legacy badges: {names}*"
-        )
+        names = ", ".join(legacy["name"] for legacy in legacy_badges)
+        lines.append(f"-# *this challenge has legacy badges: {names}*")
 
     if not upgrades and not legacy_badges:
-        lines.append("-# ** **")
+        lines.append("### *this challenge doesn't have any upgrades!*")
 
     for upgrade, depth in upgrades:
         lines.append("-# ** **")
@@ -847,6 +841,332 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
     return fields
 
 
+
+
+
+
+
+
+#############################################################
+
+
+
+
+
+
+@dataclass
+class _ImportedChallenge:
+    fields: dict
+    parent_index: int | None = None
+
+
+def _imported_challenge_name(heading: str) -> str:
+    match = re.match(
+        r"^##?\s+(?:<a?:[A-Za-z0-9_]+:\d+>\s+)?(.+?)\s*$",
+        heading,
+    )
+    if match is None:
+        raise ValueError(f"invalid challenge heading: {heading!r}")
+
+    name = re.sub(
+        r"(?:\s*<a?:[A-Za-z0-9_]+:\d+>)+\s*$",
+        "",
+        match.group(1),
+    ).strip()
+
+    if name.startswith("**") and name.endswith("**"):
+        name = name[2:-2].strip()
+
+    if not name:
+        raise ValueError("encountered a challenge with an empty name")
+
+    return name
+
+
+def _parse_imported_challenge(lines: list[str]) -> dict:
+    fields = {"name": _imported_challenge_name(lines[0])}
+    description_lines = []
+    extra_rules = []
+
+    rng_names = {
+        name.casefold(): value for value, name in RNG_NAMES.items()
+    }
+    rng_names.update({"unrated": -1, "unknown": -1})
+
+    for raw_line in lines[1:]:
+        line = raw_line.strip()
+
+        if not line or line in {"-# ** **", "** **"}:
+            continue
+
+        if "STAR UPGRADE" in line or "ULTIMATE UPGRADE" in line:
+            continue
+
+        if raw_line.startswith(">"):
+            description_lines.append(raw_line[1:].lstrip())
+            continue
+
+        if line.startswith("-# by "):
+            fields["challenge_creator"] = line[6:].strip()
+            continue
+
+        if line.startswith("# "):
+            try:
+                fields.update(parse_challenge_rules(line[2:]))
+            except ValueError as error:
+                raise ValueError(
+                    f"{fields['name']!r}: {error}"
+                ) from error
+            continue
+
+        rng_match = re.search(
+            r"rng impact:\s+\*\*([^*]+)\*\*"
+            r"(?:\s+\((.*)\))?\s*$",
+            line,
+            re.IGNORECASE,
+        )
+        if rng_match is not None:
+            rng_name = rng_match.group(1).strip().casefold()
+            if rng_name not in rng_names:
+                raise ValueError(
+                    f"{fields['name']!r} has unknown RNG impact "
+                    f"{rng_match.group(1)!r}"
+                )
+
+            fields["rng_type"] = rng_names[rng_name]
+            if rng_match.group(2):
+                fields["rng_info"] = rng_match.group(2).strip()
+            continue
+
+        difficulty_match = re.match(
+            r"^-#\s+<a?:difficulty_[^>]+>\s+"
+            r"(\d+)\+?pts?\b",
+            line,
+            re.IGNORECASE,
+        )
+        if difficulty_match is not None:
+            fields["points"] = int(difficulty_match.group(1))
+            continue
+
+        if line.startswith("-# 🎉"):
+            # Completion counts and first victors are display data, not
+            # fields on the challenges table.
+            continue
+
+        if line.startswith("<:info:"):
+            # There is no dedicated column for notes such as average run
+            # time, so retain them as part of the description.
+            description_lines.append(line)
+            continue
+
+        if line.startswith("-#"):
+            extra_rules.append(line)
+            continue
+
+        raise ValueError(
+            f"could not parse this line in {fields['name']!r}: {line!r}"
+        )
+
+    if not description_lines:
+        raise ValueError(f"{fields['name']!r} has no description")
+
+    if "points" not in fields:
+        raise ValueError(f"{fields['name']!r} has no difficulty line")
+
+    fields["description"] = "\n".join(description_lines)
+
+    if extra_rules:
+        fields["extra_rule_dying"] = extra_rules[0]
+        if len(extra_rules) > 1:
+            fields["extra_rules_other"] = "\n".join(extra_rules[1:])
+
+    return fields
+
+
+def _parse_imported_upgrades(
+    content: str,
+) -> list[tuple[dict, bool]]:
+    lines = content.splitlines()
+    starts = [
+        index
+        for index, line in enumerate(lines)
+        if re.match(r"^##\s+<a?:", line)
+    ]
+
+    upgrades = []
+
+    for position, start in enumerate(starts):
+        end = (
+            starts[position + 1]
+            if position + 1 < len(starts)
+            else len(lines)
+        )
+        fields = _parse_imported_challenge(lines[start:end])
+
+        is_ultimate = False
+        for previous_line in reversed(lines[:start]):
+            if "ULTIMATE UPGRADE" in previous_line:
+                is_ultimate = True
+                break
+            if "STAR UPGRADE" in previous_line:
+                break
+
+        upgrades.append((fields, is_ultimate))
+
+    return upgrades
+
+
+def _parse_imported_proofs(content: str, count: int) -> list[dict]:
+    lines = content.splitlines()
+    starts = [
+        index
+        for index, line in enumerate(lines)
+        if line.strip().startswith("###")
+    ]
+
+    if not starts:
+        starts = [0]
+
+    sections = []
+
+    for position, start in enumerate(starts):
+        end = (
+            starts[position + 1]
+            if position + 1 < len(starts)
+            else len(lines)
+        )
+        chunk = lines[start:end]
+        heading = chunk[0].strip() if chunk[0].strip().startswith("###") else ""
+
+        singleplayer_lines = []
+        multiplayer_lines = []
+        target = None
+
+        for raw_line in chunk:
+            line = raw_line.strip()
+
+            if line.startswith("**singleplayer:**"):
+                target = singleplayer_lines
+                target.append(line[len("**singleplayer:**") :].strip())
+            elif line.startswith("**multiplayer:**"):
+                target = multiplayer_lines
+                target.append(line[len("**multiplayer:**") :].strip())
+            elif line.startswith("-# exceptions"):
+                target = None
+            elif (
+                target is not None
+                and line
+                and not line.startswith("###")
+            ):
+                target.append(line)
+
+        singleplayer = "\n".join(singleplayer_lines).strip()
+        multiplayer = "\n".join(multiplayer_lines).strip()
+
+        if not singleplayer or not multiplayer:
+            raise ValueError("a proof section is missing single/multiplayer")
+
+        # In the existing channel format, each role or bold challenge name
+        # in a proof heading represents one challenge covered by that section.
+        section_size = len(re.findall(r"<@&\d+>", heading))
+        if section_size == 0 and heading:
+            section_size = len(re.findall(r"\*\*.+?\*\*", heading))
+
+        sections.append(
+            {
+                "how_to_prove_singleplayer": singleplayer,
+                "how_to_prove_multiplayer": multiplayer,
+                "size": section_size,
+            }
+        )
+
+    if len(sections) == 1:
+        section = sections[0]
+        return [
+            {
+                "how_to_prove_singleplayer": section[
+                    "how_to_prove_singleplayer"
+                ],
+                "how_to_prove_multiplayer": section[
+                    "how_to_prove_multiplayer"
+                ],
+            }
+            for _ in range(count)
+        ]
+
+    section_sizes = [section["size"] for section in sections]
+    if 0 in section_sizes or sum(section_sizes) != count:
+        raise ValueError(
+            "could not match the proof sections to the challenges; "
+            "each proof heading must contain one role or bold name "
+            "per challenge it covers"
+        )
+
+    proofs = []
+    for section in sections:
+        proof = {
+            "how_to_prove_singleplayer": section[
+                "how_to_prove_singleplayer"
+            ],
+            "how_to_prove_multiplayer": section[
+                "how_to_prove_multiplayer"
+            ],
+        }
+        proofs.extend(proof.copy() for _ in range(section["size"]))
+
+    return proofs
+
+
+def _parse_challenge_channel(messages: list[discord.Message]):
+    contents = [message.content for message in messages]
+
+    base = _parse_imported_challenge(contents[0].splitlines())
+    if not any(key.startswith("rule_") for key in base):
+        raise ValueError("the base challenge has no rule emoji line")
+
+    entries = [_ImportedChallenge(base)]
+
+    for fields, is_ultimate in _parse_imported_upgrades(contents[1]):
+        # Star upgrades branch from the base. Ultimate upgrades continue
+        # from the immediately preceding upgrade.
+        parent_index = len(entries) - 1 if is_ultimate else 0
+        entries.append(_ImportedChallenge(fields, parent_index))
+
+    proofs = _parse_imported_proofs(contents[2], len(entries))
+    for entry, proof in zip(entries, proofs, strict=True):
+        entry.fields.update(proof)
+
+    is_unobtainable = "unobtainable" in contents[3].casefold()
+    if is_unobtainable:
+        for entry in entries:
+            entry.fields["is_unobtainable"] = 1
+
+    folded_names = set()
+    for entry in entries:
+        name = entry.fields["name"]
+
+        if len(name) > 26:
+            raise ValueError(
+                f"{name!r} is {len(name)} characters long, but the "
+                "database currently limits challenge names to 26"
+            )
+
+        folded_name = name.casefold()
+        if folded_name in folded_names:
+            raise ValueError(f"duplicate challenge name: {name!r}")
+        folded_names.add(folded_name)
+
+    return entries
+
+
+
+
+
+
+##############################################################
+
+
+
 class ChallengesCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -896,6 +1216,73 @@ class ChallengesCog(commands.Cog):
         # when one of the four messages is too large.
         for content in messages:
             await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
+
+
+
+    @commands.command(aliases=["import", "chi"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def import_challenge(
+            self,
+            ctx: commands.Context,
+            channel: discord.TextChannel,
+            challenge_type: str = "custom",
+    ):
+        """Import a base challenge and its upgrades from a channel."""
+        challenge_type = challenge_type.casefold()
+        type_ids = {"official": 1, "custom": 2}
+
+        if challenge_type not in type_ids:
+            return await ctx.send("challenge type must be `official` or `custom`")
+
+        if channel.guild.id != ctx.guild.id:
+            return await ctx.send("that channel is not in this server")
+
+        try:
+            messages = [message async for message in channel.history(limit=5, oldest_first=True)]
+        except (discord.Forbidden, discord.HTTPException) as e:
+            return await ctx.send(f"could not read that channel: {e}")
+
+        if len(messages) != 4:
+            return await ctx.send(
+                f"expected exactly 4 messages in {channel.mention}, "
+                f"but found {len(messages)}"
+                + (" or more" if len(messages) == 5 else "")
+            )
+
+        try:
+            entries = _parse_challenge_channel(messages)
+        except ValueError as e:
+            return await ctx.send(f"import failed: {e}")
+
+        try:
+            with database.controller.db_cursor() as cur:
+                for entry in entries:
+                    name = entry.fields["name"]
+                    if Challenges.get_by_name(name, cur=cur) is not None:
+                        raise ValueError(
+                            f"a challenge named {name!r} already exists"
+                        )
+
+                created_ids = []
+
+                for entry in entries:
+                    fields = dict(entry.fields)
+                    name = fields.pop("name")
+                    description = fields.pop("description")
+                    points = fields.pop("points")
+
+                    if entry.parent_index is not None:
+                        fields["upgrade_of_id"] = created_ids[entry.parent_index]
+
+                    challenge_id = Challenges.create(name, description, points, type_ids[challenge_type], cur=cur, **fields)
+                    created_ids.append(challenge_id)
+        except (ValueError, SQLiteIntegrityError) as e:
+            return await ctx.send(f"import failed; nothing was saved: {e}")
+
+        summary = "\n".join(f"- `{challenge_id}` {entry.fields['name']}" for challenge_id, entry in zip(created_ids, entries, strict=True))
+        return await ctx.send(f"imported {len(created_ids)} challenges from {channel.mention} as **{challenge_type}**:\n{summary}", allowed_mentions=discord.AllowedMentions.none())
+
 
 
 async def setup(bot: commands.Bot):
