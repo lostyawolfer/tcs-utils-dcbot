@@ -12,6 +12,7 @@ from discord.ext import commands
 import database.controller
 from modules import general
 from modules.badges import badge_emoji_for_name
+from modules.points import parse_challenge_role
 from database.controller import Challenges, ChallengeCompletionsTemp
 from sqlite3 import IntegrityError as SQLiteIntegrityError
 
@@ -1416,6 +1417,43 @@ class ChallengesCog(commands.Cog):
 
         for content in messages: await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
         return None
+
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def import_completions(self, ctx: commands.Context):
+        challenges_by_name = {challenge["name"].casefold(): challenge["id"] for challenge in Challenges.get_all()}
+        pending_completions: set[tuple[int, int]] = set()
+        unknown_role_names: set[str] = set()
+        matched_role_count = 0
+
+        for role in ctx.guild.roles:
+            role_info = parse_challenge_role(role)
+            if role_info is None:
+                continue
+
+            challenge_id = challenges_by_name.get(role_info["name"].casefold())
+            if challenge_id is None:
+                unknown_role_names.add(role.name)
+                continue
+
+            matched_role_count += 1
+            for member in role.members:
+                if not member.bot:
+                    pending_completions.add((member.id, challenge_id))
+
+        if unknown_role_names:
+            log.info("Completion import ignored roles with unknown challenge names: %s", ", ".join(sorted(unknown_role_names, key=str.casefold)))
+
+        added = 0
+        with database.controller.db_cursor() as cur:
+            for user_id, challenge_id in sorted(pending_completions):
+                if ChallengeCompletionsTemp.add(user_id, challenge_id, cur=cur):
+                    added += 1
+
+        already_recorded = len(pending_completions) - added
+        await ctx.send(f"imported **{added}** new completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded")
 
 
 
