@@ -166,6 +166,7 @@ def create_db():
                 how_to_prove_multiplayer TEXT NOT NULL DEFAULT 'requires a full recording of the run from **__everyone who wants to get the badge__** *(dead people may not submit their points of view)*',
                 
                 is_unobtainable INTEGER NOT NULL DEFAULT FALSE,
+                special_notice TEXT,
 
                 FOREIGN KEY(upgrade_of_id) REFERENCES challenges(id)
             )
@@ -294,6 +295,7 @@ class Challenges:
             "how_to_prove_singleplayer",
             "how_to_prove_multiplayer",
             "is_unobtainable",
+            "special_notice"
         }
     )
 

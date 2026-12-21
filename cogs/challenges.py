@@ -566,7 +566,6 @@ def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]]
 
 
 def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_depth: int | None = None, base_challenge: dict | None = None) -> str:
-    """Format either the base challenge or one upgrade entry."""
     icon = _challenge_icon(guild, challenge["name"], challenge.get("icon_emoji"))
     heading = "##" if upgrade_depth is not None else "#"
     is_joke = challenge["challenge_type"] == 0
@@ -576,10 +575,25 @@ def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_
         raise ValueError("an upgrade needs its base challenge for rule comparisons")
 
     heading_line = f"{heading} {icon} {challenge['name']}"
+    if challenge.get("is_unobtainable") == 1:
+        status_icon = _guild_emoji(guild, "no_warning")
+    elif challenge.get("special_notice") is not None:
+        status_icon = _guild_emoji(guild, "restricted")
+    else:
+        status_icon = None
+
+    rule_overrides = ""
     if is_upgrade and not is_joke:
         rule_overrides = _format_rule_overrides(guild, challenge, base_challenge)
-        if rule_overrides:
-            heading_line += f" {rule_overrides}"
+
+    if rule_overrides:
+        heading_line += f" {rule_overrides}"
+        if status_icon is not None:
+            heading_line += f"{RULE_DIVIDER}{status_icon}"
+            status_icon = None
+
+    if status_icon is not None:
+        heading_line += f" {status_icon}"
 
     description_text = challenge["description"].replace(r"\n", "\n")
     description = "\n".join(f"> {line}" for line in description_text.splitlines())
@@ -679,6 +693,12 @@ def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrade
     return "\n".join(lines)
 
 
+def _challenge_role_label(guild: discord.Guild, challenge: dict) -> str:
+    role_pattern = rf"{re.escape(challenge['name'])}\s*/\d+/"
+    role = next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
+    return role.mention if role is not None else f"**{challenge['name']}**"
+
+
 def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
     lines = [
         "-# ** **",
@@ -702,13 +722,7 @@ def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
 
     for (singleplayer, multiplayer), grouped_challenges in groups.items():
         if show_names:
-            labels = []
-
-            for challenge in grouped_challenges:
-                role_pattern = rf"{re.escape(challenge['name'])}\s*/\+?\d+/"
-                role = next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
-                labels.append(role.mention if role is not None else f"**{challenge['name']}**")
-
+            labels = [_challenge_role_label(guild, challenge) for challenge in grouped_challenges]
             lines.append(f"- {', '.join(labels)}")
 
         lines.append(f"**singleplayer:** {singleplayer}")
@@ -718,12 +732,42 @@ def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _format_special_notice_message(guild: discord.Guild, challenges: list[dict]) -> str:
+    notices = [challenge.get("special_notice") for challenge in challenges]
+
+    if all(notice is None for notice in notices):
+        return "-# ** **"
+
+    lines = ["-# ** **", "# -----------------------------", "-# ** **"]
+    first_notice = notices[0]
+
+    # No challenge labels are needed when every challenge in the branch has
+    # exactly the same notice.
+    if first_notice is not None and all(notice == first_notice for notice in notices):
+        lines.append(first_notice)
+        return "\n".join(lines)
+
+    groups: dict[str, list[dict]] = {}
+    for challenge, notice in zip(challenges, notices, strict=True):
+        if notice is not None:
+            groups.setdefault(notice, []).append(challenge)
+
+    for index, (notice, grouped_challenges) in enumerate(groups.items()):
+        if index:
+            lines.append("-# ** **")
+
+        labels = [_challenge_role_label(guild, challenge) for challenge in grouped_challenges]
+        lines.append(f"# [[ {', '.join(labels)} ]]")
+        lines.append(notice)
+
+    return "\n".join(lines)
+
+
 def _format_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
     root, upgrades, legacy_badges = _get_challenge_branch(challenge)
     branch = [root, *(upgrade for upgrade, _ in upgrades)]
 
-    return [_format_challenge_message(guild, root), _format_upgrades_message(guild, root, upgrades, legacy_badges), _format_proof_message(guild, branch), "-# ** **"]
-
+    return [_format_challenge_message(guild, root), _format_upgrades_message(guild, root, upgrades, legacy_badges), _format_proof_message(guild, branch), _format_special_notice_message(guild, branch)]
 
 def _find_challenge(guild: discord.Guild, query: str) -> dict | None:
     query = query.strip()
@@ -871,10 +915,12 @@ def _parse_imported_challenge(lines: list[str]) -> dict:
     fields = {"name": _imported_challenge_name(lines[0])}
     trailing_rule_emojis = re.search(r"((?:\s*<a?:[A-Za-z0-9_]+:\d+>)+)\s*$", lines[0])
     if trailing_rule_emojis is not None:
-        try:
-            fields.update(parse_challenge_rules(trailing_rule_emojis.group(1)))
-        except ValueError as error:
-            raise ValueError(f"{fields['name']!r}: {error}") from error
+        rule_text = re.sub(r"<a?:(?:restricted|no_warning):\d+>", "", trailing_rule_emojis.group(1))
+        if rule_text.strip():
+            try:
+                fields.update(parse_challenge_rules(rule_text))
+            except ValueError as error:
+                    raise ValueError(f"{fields['name']!r}: {error}") from error
 
     description_lines = []
     extra_rules = []
@@ -1099,6 +1145,95 @@ def _parse_imported_proofs(content: str, count: int) -> list[dict]:
     return proofs
 
 
+def _parse_imported_special_notices(content: str, entries: list[_ImportedChallenge], guild: discord.Guild) -> list[str | None]:
+    notices: list[str | None] = [None] * len(entries)
+    lines = content.splitlines()
+
+    def trim_spacing(section_lines: list[str]) -> list[str]:
+        start = 0
+        end = len(section_lines)
+        spacing_lines = {"", "-# ** **", "** **"}
+
+        while start < end and section_lines[start].strip() in spacing_lines:
+            start += 1
+        while end > start and section_lines[end - 1].strip() in spacing_lines:
+            end -= 1
+
+        return section_lines[start:end]
+
+    headings = []
+    for index, line in enumerate(lines):
+        match = re.fullmatch(r"#\s*\[\[\s*(.*?)\s*\]\]\s*", line.strip())
+        if match is not None:
+            headings.append((index, match.group(1)))
+
+    # A notice without challenge labels applies to the entire branch.
+    if not headings:
+        if not trim_spacing(lines):
+            return notices
+
+        separator_index = next((index for index, line in enumerate(lines) if re.fullmatch(r"#\s*-{3,}", line.strip())), None)
+        if separator_index is None:
+            raise ValueError("the special notice is missing its separator line")
+
+        notice_lines = trim_spacing(lines[separator_index + 1 :])
+        if not notice_lines:
+            return notices
+
+        notice = "\n".join(notice_lines).strip()
+        return [notice] * len(entries)
+
+    first_heading_index = headings[0][0]
+    if not any(re.fullmatch(r"#\s*-{3,}", line.strip()) for line in lines[:first_heading_index]):
+        raise ValueError("the special notice is missing its separator line")
+
+    def entry_index_for_label(label: str) -> int:
+        role_mention = re.fullmatch(r"<@&(\d+)>", label)
+        if role_mention is not None:
+            role = guild.get_role(int(role_mention.group(1)))
+            if role is None:
+                raise ValueError(f"could not find role {label} from the special notice")
+
+            matches = []
+            for index, entry in enumerate(entries):
+                role_pattern = rf"{re.escape(entry.fields['name'])}\s*/\+?\d+/"
+                if re.fullmatch(role_pattern, role.name, flags=re.IGNORECASE):
+                    matches.append(index)
+
+            if len(matches) != 1:
+                raise ValueError(f"could not match role {role.mention} to one imported challenge")
+
+            return matches[0]
+
+        bold_name = re.fullmatch(r"\*\*(.+?)\*\*", label)
+        if bold_name is not None:
+            folded_name = bold_name.group(1).strip().casefold()
+            matches = [index for index, entry in enumerate(entries) if entry.fields["name"].casefold() == folded_name]
+            if len(matches) == 1:
+                return matches[0]
+
+        raise ValueError(f"could not match special notice label {label!r} to an imported challenge")
+
+    for position, (start, labels_text) in enumerate(headings):
+        end = headings[position + 1][0] if position + 1 < len(headings) else len(lines)
+        notice_lines = trim_spacing(lines[start + 1 : end])
+        if not notice_lines:
+            raise ValueError("a labelled special notice section is empty")
+
+        notice = "\n".join(notice_lines).strip()
+        labels = [label.strip() for label in labels_text.split(",") if label.strip()]
+        if not labels:
+            raise ValueError("a labelled special notice section has no challenges")
+
+        for label in labels:
+            entry_index = entry_index_for_label(label)
+            if notices[entry_index] is not None:
+                raise ValueError(f"{entries[entry_index].fields['name']!r} appears in multiple special notice sections")
+            notices[entry_index] = notice
+
+    return notices
+
+
 def _parse_challenge_channel(messages: list[discord.Message]):
     contents = [message.content for message in messages]
 
@@ -1115,6 +1250,14 @@ def _parse_challenge_channel(messages: list[discord.Message]):
         entries.append(_ImportedChallenge(fields, parent_index))
 
     inherited_fields = {key: value for key, value in base.items() if key.startswith("rule_") or key in {"extra_rule_dying", "extra_rules_other"}}
+
+    notices = _parse_imported_special_notices(contents[3], entries, messages[0].guild)
+
+    for entry, notice in zip(entries, notices, strict=True):
+        if notice is not None:
+            entry.fields["special_notice"] = notice
+        inherited_fields = {key: value for key, value in base.items() if key.startswith("rule_") or key in {"extra_rule_dying", "extra_rules_other", "special_notice"}}
+
     for entry in entries[1:]:
         for key, value in inherited_fields.items():
             entry.fields.setdefault(key, value)
@@ -1264,7 +1407,7 @@ class ChallengesCog(commands.Cog):
 
         try:
             # Passing the challenge directly treats it as the base: all of its own rules and extra rules are shown, without branch resolution.
-            messages = [_format_challenge_message(ctx.guild, challenge), _format_proof_message(ctx.guild, [challenge]), "-# ** **"]
+            messages = [_format_challenge_message(ctx.guild, challenge), _format_proof_message(ctx.guild, [challenge]), _format_special_notice_message(ctx.guild, [challenge])]
         except ValueError as error:
             return await ctx.send(str(error))
 
