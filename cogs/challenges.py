@@ -661,8 +661,18 @@ def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_
     else:
         completion_label = "victor" if victor_count == 1 else "victors"
 
-    if victor_count >= 1:
-        lines.append(f"-# 🎉 **{victor_count}** {completion_label}")
+    if victor_count > 0:
+        first_victors = ChallengeCompletionsTemp.get_first_for_challenge(challenge["id"])
+
+        if first_victors:
+            first_label = "first victor" if len(first_victors) == 1 else "first victors"
+            first_victor_text = " ".join(f"<@{row['user_id']}>" for row in first_victors)
+        else:
+            first_label = "first victor"
+            first_victor_text = "*unknown*"
+
+        lines.append(f"-# 🎉 **{victor_count}** {completion_label} 〃 {first_label}: {first_victor_text}")
+
     else:
         lines.append(f"-# 🎉 ***no** {completion_label} yet!*")
 
@@ -1477,6 +1487,7 @@ class ChallengesCog(commands.Cog):
         already_recorded = len(pending_completions) - added
         await ctx.send(f"imported **{added}** new completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded")
 
+
     @commands.command(aliases=["dbpoints", "dbpts"])
     @general.has_perms("owner")
     @general.try_bot_perms
@@ -1529,6 +1540,23 @@ class ChallengesCog(commands.Cog):
 
         await ctx.send("\n".join(response_lines), allowed_mentions=discord.AllowedMentions.none(), embed=badge_embed)
 
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def mark_first(self, ctx: commands.Context, query: str, *args):
+        challenge = _find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        for arg in args:
+            try:
+                member = await commands.MemberConverter().convert(ctx, arg)
+                ChallengeCompletionsTemp.mark_first(member.id, challenge['id'])
+            except commands.MemberNotFound:
+                return await ctx.send(f"couldn't find member: `{arg}`")
+
+        return await ctx.send("done")
 
 
 async def setup(bot: commands.Bot):

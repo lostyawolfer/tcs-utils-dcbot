@@ -176,7 +176,7 @@ def create_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 challenge_id INTEGER NOT NULL,
-                first_victory INTEGER DEFAULT FALSE,
+                is_first_victory INTEGER DEFAULT FALSE,
                 
                 FOREIGN KEY(user_id) REFERENCES members(user_id),
                 FOREIGN KEY(challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
@@ -568,3 +568,11 @@ class ChallengeCompletionsTemp:
     # @staticmethod
     # def clear_for_challenge(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> int:
     #     return do_cmd("DELETE FROM completions_temp WHERE challenge_id = ?", (challenge_id,), cur).rowcount
+
+    @staticmethod
+    def mark_first(user, challenge, *, cur: sqlite3.Cursor | None = None):
+        do_cmd('UPDATE completions_temp SET is_first_victory = TRUE WHERE user_id = ? AND challenge_id = ?', (user, challenge), cur)
+
+    @staticmethod
+    def get_first_for_challenge(challenge, *, cur: sqlite3.Cursor | None = None):
+        return do_cmd_fetchall('SELECT user_id FROM completions_temp WHERE challenge_id = ? AND is_first_victory = TRUE', (challenge,), cur)
