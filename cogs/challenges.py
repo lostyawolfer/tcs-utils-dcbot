@@ -8,8 +8,11 @@ import re
 from dataclasses import dataclass
 import discord
 from discord.ext import commands
-
+import time
+from modules.badges import badge_emoji_for_name, get_challenge_emoji
+from .points import SECONDS_PER_MONTH, format_badge_embed, format_number, get_worn_challenge
 import database.controller
+from database.controller import Challenges, ChallengeCompletionsTemp, Members
 from modules import general
 from modules.badges import badge_emoji_for_name
 from modules.points import parse_challenge_role
@@ -1292,7 +1295,26 @@ def _parse_challenge_channel(messages: list[discord.Message]):
 
 
 
+def _get_db_ranked_leaderboard(guild: discord.Guild) -> list[tuple[int, int, list[discord.Member]]]:
+    totals: dict[int, int] = {}
 
+    for completion in ChallengeCompletionsTemp.get_all():
+        user_id = completion["user_id"]
+        if guild.get_member(user_id) is None:
+            continue
+
+        totals[user_id] = totals.get(user_id, 0) + completion["points"]
+
+    ranked = []
+    rank = 1
+
+    for points in sorted(set(totals.values()), reverse=True):
+        members = [guild.get_member(user_id) for user_id, user_points in totals.items() if user_points == points]
+        members = [member for member in members if member is not None]
+        ranked.append((rank, points, members))
+        rank += len(members)
+
+    return ranked
 
 ##############################################################
 
@@ -1454,6 +1476,58 @@ class ChallengesCog(commands.Cog):
 
         already_recorded = len(pending_completions) - added
         await ctx.send(f"imported **{added}** new completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded")
+
+        @commands.command(aliases=["dbpoints", "dbpts"])
+        @general.has_perms("owner")
+        @general.try_bot_perms
+        async def debug_points_db(self, ctx: commands.Context, member: discord.Member = None):
+            member = member or ctx.author
+            challenges = ChallengeCompletionsTemp.get_for_user(member.id)
+            total_points = sum(challenge["points"] for challenge in challenges)
+            worn_challenge = get_worn_challenge(member, challenges)
+
+            position_info = "*unranked*"
+            for rank, _, members in self._get_db_ranked_leaderboard(ctx.guild):
+                if member in members:
+                    position_info = f"**#{rank}**"
+                    break
+
+            badge_embed = format_badge_embed(member.guild, challenges)
+            title = f"# {member.mention}'s profile"
+
+            if worn_challenge:
+                title += " " + get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"])
+
+            response_lines = [title]
+            first_appearance_at = Members.get_first_appearance_at(member.id)
+
+            if first_appearance_at is not None:
+                response_lines.append(f"-# first appearance: **<t:{first_appearance_at}:d>** _<t:{first_appearance_at}:R>_")
+            else:
+                response_lines.append("-# first appearance: *never*")
+
+            last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
+            response_lines.append(f"-# messages last month: `{format_number(last_month_messages)}`")
+            response_lines.append("")
+            response_lines.append(f"total life savings: **`{total_points} pts`**")
+            response_lines.append(f"leaderboard position: {position_info}")
+            response_lines.append("## __top-3 hardest__")
+
+            if challenges:
+                for index, challenge in enumerate(challenges[:3], start=1):
+                    emoji = get_challenge_emoji(member.guild, challenge["name"], challenge["points"])
+                    worn_marker = " *(worn)*" if challenge is worn_challenge else ""
+                    response_lines.append(f"{index}. {emoji} **{challenge['name']}**  *`{challenge['points']} pts`*{worn_marker}")
+            else:
+                response_lines.append("*none*")
+
+            if worn_challenge and worn_challenge not in challenges[:3]:
+                worn_emoji = get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"])
+                response_lines.append(f"-# worn badge: {worn_emoji} **{worn_challenge['name']}**  *`{worn_challenge['points']} pts`*")
+
+            response_lines.append(f"-# total badges: **{len(challenges)}**")
+
+            await ctx.send("\n".join(response_lines), allowed_mentions=discord.AllowedMentions.none(), embed=badge_embed)
 
 
 
