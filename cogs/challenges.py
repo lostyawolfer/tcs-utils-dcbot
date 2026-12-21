@@ -1487,7 +1487,7 @@ class ChallengesCog(commands.Cog):
         worn_challenge = get_worn_challenge(member, challenges)
 
         position_info = "*unranked*"
-        for rank, _, members in self._get_db_ranked_leaderboard(ctx.guild):
+        for rank, _, members in _get_db_ranked_leaderboard(ctx.guild):
             if member in members:
                 position_info = f"**#{rank}**"
                 break
