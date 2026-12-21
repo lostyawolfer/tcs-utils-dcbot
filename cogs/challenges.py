@@ -818,7 +818,8 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
                 rule_name = emoji_name[len(rule_prefix) :]
                 break
         else:
-            raise ValueError(f"unknown rule emoji: `{emoji_name}`")
+            pass
+            #raise ValueError(f"unknown rule emoji: `{emoji_name}`")
 
         column = _rule_columns.get(rule_name)
         if column is None:
@@ -826,9 +827,7 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
 
         previous_value = fields.get(column)
         if previous_value is not None and previous_value != value:
-            raise ValueError(
-                f"conflicting emoji were provided for `{column}`"
-            )
+            raise ValueError(f"conflicting emoji were provided for `{column}`")
 
         fields[column] = value
         position = match.end()
