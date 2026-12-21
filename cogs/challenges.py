@@ -726,7 +726,7 @@ def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
                 role = next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
                 labels.append(role.mention if role is not None else f"**{challenge['name']}**")
 
-            lines.append(f"\\- {', '.join(labels)}")
+            lines.append(f"- {', '.join(labels)}")
 
         lines.append(f"**singleplayer:** {singleplayer}")
         lines.append(f"**multiplayer:** {multiplayer}")
