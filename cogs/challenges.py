@@ -818,6 +818,7 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
                 rule_name = emoji_name[len(rule_prefix) :]
                 break
         else:
+            position = match.end()
             continue
             #raise ValueError(f"unknown rule emoji: `{emoji_name}`")
 
