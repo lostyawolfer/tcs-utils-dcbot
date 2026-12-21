@@ -696,14 +696,14 @@ def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrade
     return "\n".join(lines)
 
 
-def _format_proof_message(challenges: list[dict]) -> str:
+def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
     lines = [
         "-# ** **",
         "## **        ** 🛡️ how to prove",
     ]
 
     # Identical proof requirements are combined into one section.
-    groups: dict[tuple[str, str], list[str]] = {}
+    groups: dict[tuple[str, str], list[dict]] = {}
 
     for challenge in challenges:
         singleplayer = challenge["how_to_prove_singleplayer"]
@@ -712,22 +712,26 @@ def _format_proof_message(challenges: list[dict]) -> str:
         multiplayer = multiplayer.replace(r"\n", "\n").strip()
 
         key = (singleplayer, multiplayer)
-        groups.setdefault(key, []).append(challenge["name"])
+        groups.setdefault(key, []).append(challenge)
 
     # Names are only necessary when different proof sections exist.
     show_names = len(groups) > 1
 
-    for (singleplayer, multiplayer), names in groups.items():
+    for (singleplayer, multiplayer), grouped_challenges in groups.items():
         if show_names:
-            formatted_names = ", ".join(
-                f"**{name}**" for name in names
-            )
-            lines.append(f"### \\- {formatted_names}")
+            labels = []
+
+            for challenge in grouped_challenges:
+                role_pattern = rf"{re.escape(challenge['name'])}\s*/\+?\d+/"
+                role = next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
+                labels.append(role.mention if role is not None else f"**{challenge['name']}**")
+
+            lines.append(f"\\- {', '.join(labels)}")
 
         lines.append(f"**singleplayer:** {singleplayer}")
         lines.append(f"**multiplayer:** {multiplayer}")
+        lines.append(PROOF_FOOTER)
 
-    lines.append(PROOF_FOOTER)
     return "\n".join(lines)
 
 
@@ -735,7 +739,7 @@ def _format_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
     root, upgrades, legacy_badges = _get_challenge_branch(challenge)
     branch = [root, *(upgrade for upgrade, _ in upgrades)]
 
-    return [_format_challenge_message(guild, root), _format_upgrades_message(guild, root, upgrades, legacy_badges), _format_proof_message(branch), "-# ** **"]
+    return [_format_challenge_message(guild, root), _format_upgrades_message(guild, root, upgrades, legacy_badges), _format_proof_message(guild, branch), "-# ** **"]
 
 
 def _find_challenge(guild: discord.Guild, query: str) -> dict | None:
@@ -923,12 +927,8 @@ def _parse_imported_challenge(lines: list[str]) -> dict:
                 ) from error
             continue
 
-        rng_match = re.search(
-            r"rng impact:\s+\*\*([^*]+)\*\*"
-            r"(?:\s+\((.*)\))?\s*$",
-            line,
-            re.IGNORECASE,
-        )
+        rng_match = re.search(r"rng impact:\s+\*\*([^*]+)\*\*(?:\s+\((.*)\))?\s*$", line, re.IGNORECASE)
+
         if rng_match is not None:
             rng_name = rng_match.group(1).strip().casefold()
             if rng_name not in rng_names:
@@ -942,12 +942,7 @@ def _parse_imported_challenge(lines: list[str]) -> dict:
                 fields["rng_info"] = rng_match.group(2).strip()
             continue
 
-        difficulty_match = re.match(
-            r"^-#\s+<a?:difficulty_[^>]+>\s+"
-            r"(\d+)\+?pts?\b",
-            line,
-            re.IGNORECASE,
-        )
+        difficulty_match = re.match(r"^-#\s+<a?:difficulty_[^>]+>\s+(\d+)\+?pts?\b", line, re.IGNORECASE)
         if difficulty_match is not None:
             fields["points"] = int(difficulty_match.group(1))
             continue
