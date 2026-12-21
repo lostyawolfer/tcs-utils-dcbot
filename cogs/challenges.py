@@ -347,7 +347,7 @@ DIFFICULTY_EMOJIS = {
     "normal": "<:difficulty_1_normal:1574371177554640956>",
     "hard": "<:difficulty_2_hard:1574371181165809694>",
     "insane": "<:difficulty_3_insane:1574371184747872457>",
-    "extreme": "<:difficulty_4_extreme:1574371189013348445>",
+    "extreme": "<:difficulty_4_extreme:1578499557455560745>",
     "brutal": "<:difficulty_5_brutal:1574371200447029318>",
     "masochistic": "<:difficulty_6_masochistic:1574371204188606594>",
     "legendary": "<:difficulty_7_legendary:1574371208093245530>",
@@ -434,6 +434,22 @@ def _format_rules(guild: discord.Guild, challenge: dict) -> str:
     admin_panel = challenge["rule_admin_panel"]
     if admin_panel in (3, 4):
         parts.extend([RULE_DIVIDER, _rule_emoji(guild, "admin_panel", admin_panel)])
+
+    return "".join(parts)
+
+
+def _format_rule_overrides(guild: discord.Guild, challenge: dict, base_challenge: dict) -> str:
+    rule_order = (("rift", "rule_rift"), ("prerun_shop", "rule_shop"), ("stardust_shop", "rule_stardust"), ("glitch_fragment", "rule_glitch_fragments"), ("tanking", "rule_tanking"), ("crucifix", "rule_crucifix"), ("revive", "rule_revives"), ("lotus", "rule_lotus"), ("saving", "rule_saving"), ("multiplayer", "rule_multiplayer"), ("admin_panel", "rule_admin_panel"))
+    parts = []
+
+    for rule_name, column in rule_order:
+        if challenge.get(column) == base_challenge.get(column):
+            continue
+
+        if column == "rule_lotus":
+            rule_name = "lotus_doors" if challenge["rule_lotus"] == 2 else "lotus"
+
+        parts.append(_rule_emoji(guild, rule_name, challenge[column]))
 
     return "".join(parts)
 
@@ -574,35 +590,32 @@ def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]]
     return root, upgrades, legacy_badges
 
 
-def _format_challenge_message(
-    guild: discord.Guild,
-    challenge: dict,
-    *,
-    upgrade_depth: int | None = None,
-) -> str:
+def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_depth: int | None = None, base_challenge: dict | None = None) -> str:
     """Format either the base challenge or one upgrade entry."""
-    icon = _challenge_icon(
-        guild,
-        challenge["name"],
-        challenge.get("icon_emoji"),
-    )
+    icon = _challenge_icon(guild, challenge["name"], challenge.get("icon_emoji"))
     heading = "##" if upgrade_depth is not None else "#"
+    is_joke = challenge["challenge_type"] == 0
+    is_upgrade = upgrade_depth is not None
+
+    if is_upgrade and base_challenge is None:
+        raise ValueError("an upgrade needs its base challenge for rule comparisons")
+
+    heading_line = f"{heading} {icon} {challenge['name']}"
+    if is_upgrade and not is_joke:
+        rule_overrides = _format_rule_overrides(guild, challenge, base_challenge)
+        if rule_overrides:
+            heading_line += f" {rule_overrides}"
 
     description_text = challenge["description"].replace(r"\n", "\n")
-    description = "\n".join(
-        f"> {line}" for line in description_text.splitlines()
-    )
+    description = "\n".join(f"> {line}" for line in description_text.splitlines())
 
-    lines = [f"{heading} {icon} {challenge['name']}"]
+    lines = [heading_line]
     if description:
         lines.append(description)
 
     creator = challenge.get("challenge_creator")
     if creator:
         lines.append(f"-# by {creator}")
-
-    is_joke = challenge["challenge_type"] == 0
-    is_upgrade = upgrade_depth is not None
 
     if not is_joke and not is_upgrade:
         lines.append(f"# {_format_rules(guild, challenge)}")
@@ -613,37 +626,42 @@ def _format_challenge_message(
                 extra_rules = extra_rules.replace(r"\n", "\n")
                 lines.extend(extra_rules.splitlines())
 
-        lines.append("-# ** **")
+        if challenge.get("extra_rule_dying"):
+            lines.append("-# ** **")
     elif not is_joke:
-        # Upgrades do not repeat their rule icons or extra rules.
-        lines.append("-# ** **")
+        show_dying = challenge.get("extra_rule_dying") != base_challenge.get("extra_rule_dying")
+        show_other = challenge.get("extra_rules_other") != base_challenge.get("extra_rules_other")
+
+        if show_dying:
+            extra_rules = challenge.get("extra_rule_dying")
+            if extra_rules:
+                lines.extend(extra_rules.replace(r"\n", "\n").splitlines())
+
+        if show_other:
+            extra_rules = challenge.get("extra_rules_other")
+            if extra_rules:
+                lines.extend(extra_rules.replace(r"\n", "\n").splitlines())
+
+        # Without a displayed extra_rule_dying, the RNG section follows the
+        # description/creator directly, with no additional spacing message.
+        if show_dying and challenge.get("extra_rule_dying"):
+            lines.append("-# ** **")
 
     if not is_joke:
         rng_type = challenge["rng_type"]
         rng_icon = RNG_EMOJIS.get(rng_type, RNG_EMOJIS[-1])
-        rng_name = (
-            "unrated"
-            if rng_type == -1
-            else RNG_NAMES.get(rng_type, "unknown")
-        )
+        rng_name = "unrated" if rng_type == -1 else RNG_NAMES.get(rng_type, "unknown")
         rng_line = f"-# {rng_icon} rng impact: **{rng_name}**"
 
         if challenge.get("rng_info"):
             rng_line += f" ({challenge['rng_info']})"
 
         lines.append(rng_line)
-        lines.append(
-            _format_difficulty(challenge, show_upgrade=False)
-        )
+        lines.append(_format_difficulty(challenge, show_upgrade=False))
     else:
-        # Joke badges always use this exact difficulty representation.
-        lines.append(
-            f"-# {DIFFICULTY_EMOJIS['npc']} 0pts **joke badge**"
-        )
+        lines.append(f"-# {DIFFICULTY_EMOJIS['npc']} 0pts **joke badge**")
 
-    victor_count = len(
-        ChallengeCompletionsTemp.get_for_challenge(challenge["id"])
-    )
+    victor_count = len(ChallengeCompletionsTemp.get_for_challenge(challenge["id"]))
 
     if is_joke:
         completion_label = "badge owner" if victor_count == 1 else "badge owners"
@@ -658,15 +676,8 @@ def _format_challenge_message(
     return "\n".join(lines)
 
 
-def _format_upgrades_message(
-    guild: discord.Guild,
-    upgrades: list[tuple[dict, int]],
-    legacy_badges: list[dict],
-) -> str:
-    lines = [
-        "-# ** **",
-        "## **        ** ⬆️ upgrades",
-    ]
+def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrades: list[tuple[dict, int]], legacy_badges: list[dict]) -> str:
+    lines = ["-# ** **", "## **        ** ⬆️ upgrades"]
 
     if len(legacy_badges) == 1:
         lines.append(f"-# *this challenge has a legacy badge: {legacy_badges[0]['name']}*")
@@ -679,18 +690,8 @@ def _format_upgrades_message(
 
     for upgrade, depth in upgrades:
         lines.append("-# ** **")
-        lines.append(
-            STAR_UPGRADE_LINE
-            if depth == 1
-            else ULTIMATE_UPGRADE_LINE
-        )
-        lines.append(
-            _format_challenge_message(
-                guild,
-                upgrade,
-                upgrade_depth=depth,
-            )
-        )
+        lines.append(STAR_UPGRADE_LINE if depth == 1 else ULTIMATE_UPGRADE_LINE)
+        lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
 
     return "\n".join(lines)
 
@@ -730,19 +731,12 @@ def _format_proof_message(challenges: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _format_challenge(
-    guild: discord.Guild,
-    challenge: dict,
-) -> list[str]:
+def _format_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
     root, upgrades, legacy_badges = _get_challenge_branch(challenge)
     branch = [root, *(upgrade for upgrade, _ in upgrades)]
 
-    return [
-        _format_challenge_message(guild, root),
-        _format_upgrades_message(guild, upgrades, legacy_badges),
-        _format_proof_message(branch),
-        "-# ** **",
-    ]
+    return [_format_challenge_message(guild, root), _format_upgrades_message(guild, root, upgrades, legacy_badges), _format_proof_message(branch), "-# ** **"]
+
 
 def _find_challenge(guild: discord.Guild, query: str) -> dict | None:
     query = query.strip()
@@ -888,6 +882,13 @@ def _imported_challenge_name(heading: str) -> str:
 
 def _parse_imported_challenge(lines: list[str]) -> dict:
     fields = {"name": _imported_challenge_name(lines[0])}
+    trailing_rule_emojis = re.search(r"((?:\s*<a?:[A-Za-z0-9_]+:\d+>)+)\s*$", lines[0])
+    if trailing_rule_emojis is not None:
+        try:
+            fields.update(parse_challenge_rules(trailing_rule_emojis.group(1)))
+        except ValueError as error:
+            raise ValueError(f"{fields['name']!r}: {error}") from error
+
     description_lines = []
     extra_rules = []
 
@@ -1135,6 +1136,11 @@ def _parse_challenge_channel(messages: list[discord.Message]):
         parent_index = len(entries) - 1 if is_ultimate else 0
         entries.append(_ImportedChallenge(fields, parent_index))
 
+    inherited_fields = {key: value for key, value in base.items() if key.startswith("rule_") or key in {"extra_rule_dying", "extra_rules_other"}}
+    for entry in entries[1:]:
+        for key, value in inherited_fields.items():
+            entry.fields.setdefault(key, value)
+
     proofs = _parse_imported_proofs(contents[2], len(entries))
     for entry, proof in zip(entries, proofs, strict=True):
         entry.fields.update(proof)
@@ -1221,25 +1227,15 @@ class ChallengesCog(commands.Cog):
             await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
 
 
-
     @commands.command(aliases=["import", "chi"])
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def import_challenge(
-            self,
-            ctx: commands.Context,
-            channel: discord.TextChannel,
-            challenge_type: str = "custom",
-    ):
-        """Import a base challenge and its upgrades from a channel."""
+    async def import_challenge(self, ctx: commands.Context, channel: discord.TextChannel, challenge_type: str = "custom"):
         challenge_type = challenge_type.casefold()
         type_ids = {"official": 1, "custom": 2}
 
-        if challenge_type not in type_ids:
-            return await ctx.send("challenge type must be `official` or `custom`")
-
-        if channel.guild.id != ctx.guild.id:
-            return await ctx.send("that channel is not in this server")
+        if challenge_type not in type_ids: return await ctx.send("challenge type must be `official` or `custom`")
+        if channel.guild.id != ctx.guild.id: return await ctx.send("that channel is not in this server")
 
         try:
             messages = [message async for message in channel.history(limit=5, oldest_first=True)]
@@ -1247,11 +1243,7 @@ class ChallengesCog(commands.Cog):
             return await ctx.send(f"could not read that channel: {e}")
 
         if len(messages) != 4:
-            return await ctx.send(
-                f"expected exactly 4 messages in {channel.mention}, "
-                f"but found {len(messages)}"
-                + (" or more" if len(messages) == 5 else "")
-            )
+            return await ctx.send(f"expected exactly 4 messages in {channel.mention}, but found {len(messages)}" + (" or more" if len(messages) == 5 else ""))
 
         try:
             entries = _parse_challenge_channel(messages)
@@ -1263,9 +1255,7 @@ class ChallengesCog(commands.Cog):
                 for entry in entries:
                     name = entry.fields["name"]
                     if Challenges.get_by_name(name, cur=cur) is not None:
-                        raise ValueError(
-                            f"a challenge named {name!r} already exists"
-                        )
+                        raise ValueError(f"a challenge named {name!r} already exists")
 
                 created_ids = []
 
@@ -1285,6 +1275,26 @@ class ChallengesCog(commands.Cog):
 
         summary = "\n".join(f"- `{challenge_id}` {entry.fields['name']}" for challenge_id, entry in zip(created_ids, entries, strict=True))
         return await ctx.send(f"imported {len(created_ids)} challenges from {channel.mention} as **{challenge_type}**:\n{summary}", allowed_mentions=discord.AllowedMentions.none())
+
+
+    @commands.command(aliases=["ch1", "chs", "1ch"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def view_challenge_single(self, ctx: commands.Context, *, query: str):
+        challenge = _find_challenge(ctx.guild, query)
+        if challenge is None: return await ctx.send("challenge not found")
+
+        try:
+            # Passing the challenge directly treats it as the base: all of its own rules and extra rules are shown, without branch resolution.
+            messages = [_format_challenge_message(ctx.guild, challenge), _format_proof_message([challenge]), "-# ** **"]
+        except ValueError as error:
+            return await ctx.send(str(error))
+
+        oversized = [f"message {index} ({len(content)} characters)" for index, content in enumerate(messages, start=1) if len(content) > 2000]
+        if oversized: return await ctx.send("cannot post this challenge because " + ", ".join(oversized) + " exceeds Discord's 2000-character limit")
+
+        for content in messages: await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
+        return None
 
 
 

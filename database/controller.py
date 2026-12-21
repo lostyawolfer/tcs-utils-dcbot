@@ -175,6 +175,7 @@ def create_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 challenge_id INTEGER NOT NULL,
+                first_victory INTEGER DEFAULT FALSE,
                 
                 FOREIGN KEY(user_id) REFERENCES members(user_id),
                 FOREIGN KEY(challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
