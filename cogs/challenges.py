@@ -501,34 +501,18 @@ def _format_difficulty(
     return line
 
 
-STAR_UPGRADE_LINE = (
-    "-# <:star_completion:1453452694592159925> ***STAR UPGRADE***"
-)
-ULTIMATE_UPGRADE_LINE = (
-    "-# <:star_pure_completion:1453452636618752214> "
-    "***ULTIMATE UPGRADE***"
-)
-PROOF_FOOTER = (
-    "-# exceptions can be made in certain situations if the partial or "
-    "incorrect proof provided is good enough to verify legitimacy of the "
-    "completion"
-)
+PROOF_FOOTER = "-# exceptions can be made in certain situations if the partial or incorrect proof provided is good enough to verify legitimacy of the completion"
 
 
 def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]], list[dict]]:
-    """Return the base challenge, recursive upgrades, and legacy badges.
-
-    Upgrade depths start at 1. Depth 1 is a star upgrade; deeper upgrades
-    are displayed as ultimate upgrades.
-    """
-    # A directly requested legacy badge is intentionally standalone.
+    # a directly requested legacy badge is intentionally standalone
     if challenge["challenge_type"] == -1:
         return challenge, [], []
 
     all_challenges = Challenges.get_all()
     by_id = {candidate["id"]: candidate for candidate in all_challenges}
 
-    # Asking for any upgrade behaves as though the base was requested.
+    # asking for any upgrade behaves as though the base was requested
     root = challenge
     root_id: int = root["id"]
     seen: set[int] = set()
@@ -542,10 +526,7 @@ def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]]
         parent = by_id.get(parent_id)
 
         if parent is None:
-            raise ValueError(
-                f"challenge `{root['name']}` links to missing "
-                f"challenge ID `{parent_id}`"
-            )
+            raise ValueError(f"challenge `{root['name']}` links to missing challenge id `{parent_id}`")
 
         root = parent
 
@@ -557,13 +538,7 @@ def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]]
             children.setdefault(parent_id, []).append(candidate)
 
     for siblings in children.values():
-        siblings.sort(
-            key=lambda item: (
-                item["points"],
-                item["name"].casefold(),
-                item["id"],
-            )
-        )
+        siblings.sort(key=lambda item: (item["points"], item["name"].casefold(), item["id"]))
 
     upgrades: list[tuple[dict, int]] = []
     legacy_badges: list[dict] = []
@@ -688,9 +663,17 @@ def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrade
     if not upgrades and not legacy_badges:
         lines.append("### *this challenge doesn't have any upgrades!*")
 
+    lines.append("-# ** **")
+
     for upgrade, depth in upgrades:
-        lines.append("-# ** **")
-        lines.append(STAR_UPGRADE_LINE if depth == 1 else ULTIMATE_UPGRADE_LINE)
+        if depth == 1:
+            lines.append("-# <:star_completion:1453452694592159925> ***STAR UPGRADE***")
+        elif depth == 2:
+            lines.append("** **")
+            lines.append("-# <:star_pure_completion:1453452636618752214> ***ULTIMATE UPGRADE***")
+        else:
+            lines.append("** **")
+            lines.append("-# <:leaderboard_top_1:1469760932950573117> ***WHAT THE FUCK IS THIS SHIT UPGRADE***")
         lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
 
     return "\n".join(lines)
@@ -1281,7 +1264,7 @@ class ChallengesCog(commands.Cog):
 
         try:
             # Passing the challenge directly treats it as the base: all of its own rules and extra rules are shown, without branch resolution.
-            messages = [_format_challenge_message(ctx.guild, challenge), _format_proof_message([challenge]), "-# ** **"]
+            messages = [_format_challenge_message(ctx.guild, challenge), _format_proof_message(ctx.guild, [challenge]), "-# ** **"]
         except ValueError as error:
             return await ctx.send(str(error))
 
