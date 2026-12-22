@@ -14,7 +14,7 @@ from modules import config
 from modules.bot_init import bot
 from modules.points import parse_challenge_role
 from modules.role_management import RoleSession
-from modules.badges import DIFFICULTY_PLACEHOLDERS, badge_emoji_for_name as _badge_emoji, points_to_difficulty
+from modules.challenges import get_challenge_emoji
 
 log = logging.getLogger(__name__)
 
@@ -100,14 +100,6 @@ def _clean_state(thread_id: int):
             video_polling_loop.stop()
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
-
-def _select_emoji_for_challenge(guild: discord.Guild, name: str, points: int) -> Optional[discord.PartialEmoji]:
-    emoji = _badge_emoji(guild, name)
-    if emoji:
-        return emoji
-    placeholder = DIFFICULTY_PLACEHOLDERS[points_to_difficulty(points)]
-    m = re.match(r"<:(\w+):(\d+)>", placeholder)
-    return discord.PartialEmoji(name=m.group(1), id=int(m.group(2))) if m else None
 
 def _get_challenge_roles(guild: discord.Guild, user_id: int):
     official, custom, joke = [], [], []
@@ -602,8 +594,8 @@ class ChallengeMenuView(View):
             if not info:
                 continue
             label = (info['name'][:97] + '...') if len(info['name']) > 100 else info['name']
-            emoji = _select_emoji_for_challenge(guild, info['name'], info['points']) if guild else None
-            options.append(discord.SelectOption(label=label, value=str(role.id), emoji=emoji))
+            icon = get_challenge_emoji(guild, info['name'], info['points']) if guild else None
+            options.append(discord.SelectOption(label=label, value=str(role.id), emoji=icon))
         if not options:
             options.append(discord.SelectOption(label=VM["no_challenges"], value="none"))
         select = Select(placeholder=VM["select_placeholder"], options=options, custom_id="v:menu")
