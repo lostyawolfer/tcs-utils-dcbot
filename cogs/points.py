@@ -8,7 +8,7 @@ from discord import mentions, AllowedMentions
 from discord.ext import commands
 from database.controller import Members
 from modules import general
-from modules.badges import get_challenge_emoji
+from modules.challenges import get_challenge_emoji
 from modules.points import calculate_points, get_ranked_leaderboard, parse_challenge_role
 
 log = logging.getLogger(__name__)
@@ -34,14 +34,9 @@ def get_sorted_challenges(member: discord.Member) -> list[dict]:
     )
 
 
-def get_worn_challenge(
-    member: discord.Member,
-    challenges: list[dict],
-) -> dict | None:
+def get_worn_challenge(member: discord.Member, challenges: list[dict]) -> dict | None:
     """Find the challenge whose corresponding display badge is being worn."""
-    badge_names = {
-        f"👁 {challenge['name']}": challenge for challenge in challenges
-    }
+    badge_names = {f"👁 {challenge['name']}": challenge for challenge in challenges}
 
     for role in member.roles:
         if role.name in badge_names:
@@ -52,11 +47,6 @@ def get_worn_challenge(
 
 def format_number(number: int) -> str:
     return f"{number:,}".replace(",", " ")
-
-
-BADGES_PER_ROW = 9
-EMBED_DESCRIPTION_LIMIT = 4096
-
 
 def render_badge_rows(emojis: list[str]) -> str:
     lines = []
@@ -72,7 +62,7 @@ def render_badge_rows(emojis: list[str]) -> str:
 
 def format_badge_embed(guild: discord.Guild, challenges: list[dict]) -> discord.Embed:
     challenges = sorted(challenges, key=lambda challenge: "legacy" in challenge["name"].casefold())
-    emojis = [get_challenge_emoji(guild, challenge["name"], challenge["points"]) for challenge in challenges]
+    emojis = [str(get_challenge_emoji(guild, challenge["name"], challenge["points"])) for challenge in challenges]
 
     description = render_badge_rows(emojis)
     hidden_count = 0
@@ -119,6 +109,11 @@ def format_badge_embed(guild: discord.Guild, challenges: list[dict]) -> discord.
     return embed
 
 
+
+BADGES_PER_ROW = 9
+EMBED_DESCRIPTION_LIMIT = 4096
+
+
 async def stat_checker(ctx, member: discord.Member = None):
     if not member:
         member = ctx.author
@@ -145,7 +140,7 @@ async def stat_checker(ctx, member: discord.Member = None):
 
     title = f"# {member.mention}'s profile"
     if worn_challenge:
-        title += (" " + get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"]))
+        title += " " + str(get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"]))
 
     response_lines = [title]
 

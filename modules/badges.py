@@ -1,5 +1,6 @@
 import discord
 from discord.ui import View, Select
+from modules.challenges import get_challenge_emoji
 from modules.points import parse_challenge_role, get_ranked_leaderboard, sync_leaderboard_roles
 from modules.role_management import RoleSession
 from modules import config
@@ -20,58 +21,11 @@ LEADERBOARD_DISPLAY_ROLES = {
     config.roles["lb_display_not_top"],
 }
 
-# -------------------------
-# difficulty placeholders
-# -------------------------
-
-DIFFICULTY_PLACEHOLDERS = [
-    "<:badge_placeholder_custom_npc:1468336218407436328>",      # 0  – NPC
-    "<:badge_placeholder_custom_normal:1468336216171614490>",   # 1  – normal (1-2)
-    "<:badge_placeholder_custom_hard:1468336226154184867>",     # 2  – hard (3-4)
-    "<:badge_placeholder_custom_insane:1468336205635784988>",   # 3  – insane (5-7)
-    "<:badge_placeholder_custom_extreme:1468336223444537414>",  # 4  – extreme (8-10)
-    "<:badge_placeholder_custom_brutal:1468336220609314877>",   # 5  – brutal (11-13)
-    "<:badge_placeholder_custom_maso:1468336214124925073>",     # 6  – masochistic (14-17)
-    "<:badge_placeholder_custom_leg:1468336228914172119>",      # 7  – legendary (18-23)
-    "<:badge_placeholder_custom_godlike:1468518569619886111>",  # 8  – godlike (24+)
-]
-
-
-def points_to_difficulty(points: int) -> int:
-    if points <= 0:  return 0
-    if points <= 2:  return 1
-    if points <= 4:  return 2
-    if points <= 7:  return 3
-    if points <= 10: return 4
-    if points <= 13: return 5
-    if points <= 17: return 6
-    if points <= 23: return 7
-    return 8
-
-
-def get_challenge_emoji(guild: discord.Guild, name: str, points: int) -> str:
-    """Return the badge emoji for a challenge, or a difficulty placeholder."""
-    emoji = badge_emoji_for_name(guild, name)
-    if emoji:
-        return str(emoji)
-    return DIFFICULTY_PLACEHOLDERS[points_to_difficulty(points)]
 
 
 # -------------------------
 # helpers
 # -------------------------
-
-def badge_emoji_for_name(guild: discord.Guild, name: str):
-    clean = (
-        name.lower()
-        .replace("'", "")
-        .replace(",", "")
-        .replace("!", "")
-        .replace("?", "")
-        .replace(" ", "_")
-        .replace("-", "_")
-    )
-    return discord.utils.get(guild.emojis, name=f"badge_{clean}")
 
 
 def get_owned_badge_roles(member: discord.Member):
@@ -171,22 +125,10 @@ class WardrobeSelectView(View):
 
         options = fixed_options if page == 0 else []
         for badge in page_badges:
-            badge_display_name = badge.name.replace("👁 ", "")
-            pts = badge_points.get(badge.id, 0)
-            raw_emoji = badge_emoji_for_name(member.guild, badge_display_name)
-            if raw_emoji:
-                select_emoji = raw_emoji
-            else:
-                difficulty = points_to_difficulty(pts)
-                placeholder_str = DIFFICULTY_PLACEHOLDERS[difficulty]
-                import re as _re
-                m = _re.match(r"<:(\w+):(\d+)>", placeholder_str)
-                select_emoji = discord.PartialEmoji(name=m.group(1), id=int(m.group(2))) if m else None
-            options.append(discord.SelectOption(
-                label=badge.name.replace("👁 ", ""),
-                value=str(badge.id),
-                emoji=select_emoji,
-            ))
+            badge_display_name = badge.name.removeprefix("👁 ")
+            points = badge_points.get(badge.id, 0)
+            icon = get_challenge_emoji(member.guild, badge_display_name, points)
+            options.append(discord.SelectOption(label=badge_display_name, value=str(badge.id), emoji=icon))
 
         self.add_item(WardrobeSelect(options=options))
 
