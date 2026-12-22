@@ -226,6 +226,91 @@ def _get_challenge_branch(challenge: dict) -> tuple[dict, list[tuple[dict, int]]
 
     return root, upgrades, legacy_badges
 
+
+def _format_joke_badge_messages(guild: discord.Guild, challenge: dict) -> list[str]:
+    proof = challenge["how_to_prove_singleplayer"].replace(r"\n", "\n").strip()
+    requirements = (challenge.get("how_to_prove_multiplayer") or "").replace(r"\n", "\n").strip()
+
+    messages = [
+        _format_challenge_message(guild, challenge),
+        "\n".join([
+            "-# ** **",
+            "## **        ** 🛡️ how to prove",
+            proof or "*no proof instructions provided.*",
+            "** **",
+        ]),
+    ]
+
+    if requirements:
+        messages.append("\n".join([
+            "-# ** **",
+            "## **        ** 🤏 specific requirements",
+            requirements,
+            "** **",
+        ]))
+
+    return messages
+
+
+def _legacy_base_challenge(challenge: dict) -> dict:
+    parent_id = challenge.get("upgrade_of_id")
+    if parent_id is None:
+        raise ValueError(f"legacy badge {challenge['name']!r} is not linked to a base challenge")
+
+    base = Challenges.get(parent_id)
+    if base is None:
+        raise ValueError(f"legacy badge {challenge['name']!r} links to missing challenge id `{parent_id}`")
+
+    visited = {challenge["id"]}
+    while base.get("upgrade_of_id") is not None:
+        if base["id"] in visited:
+            raise ValueError("a cycle was detected in the upgrade links")
+
+        visited.add(base["id"])
+        parent_id = base["upgrade_of_id"]
+        parent = Challenges.get(parent_id)
+        if parent is None:
+            raise ValueError(f"challenge {base['name']!r} links to missing challenge id `{parent_id}`")
+        base = parent
+
+    return base
+
+
+def _format_legacy_badge_messages(guild: discord.Guild, challenge: dict) -> list[str]:
+    base = _legacy_base_challenge(challenge)
+    icon = challenge_icon(guild, challenge)
+    original_name = challenge["description"].strip()
+    base_label = _challenge_role_label(guild, base)
+
+    information = "\n".join([
+        f"# {icon} {challenge['name']}",
+        f"-# original challenge name: \"**{original_name}**\"",
+        f"-# related to challenge branch {base_label}",
+    ])
+
+    owner_ids = ChallengeCompletionsTemp.get_for_challenge(challenge["id"])
+    hall_lines = ["-# ** **", "# 🎉 hall of fame"]
+
+    if owner_ids:
+        if len(owner_ids) == 1:
+            summary = "**only 1 person owns this legacy badge.**"
+        else:
+            summary = f"**only {len(owner_ids)} people own this legacy badge.**"
+
+        hall_lines.append(f"{summary} list of owners:")
+        hall_lines.append(" ".join(f"<@{user_id}>" for user_id in owner_ids))
+    else:
+        hall_lines.append("**no owners are recorded for this legacy badge.**")
+
+    hall_lines.append("-# ** **")
+
+    history = challenge["how_to_prove_singleplayer"].replace(r"\n", "\n").strip()
+    history_lines = ["-# ** **", "# 📚 history of this badge"]
+    history_lines.extend((history or "*no history recorded.*").splitlines())
+
+    return [information, "\n".join(hall_lines), "\n".join(history_lines)]
+
+
 def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_depth: int | None = None, base_challenge: dict | None = None) -> str:
     icon = challenge_icon(guild, challenge)
     heading = "##" if upgrade_depth is not None else "#"
@@ -310,7 +395,11 @@ def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_
         lines.append(_format_difficulty(guild, challenge))
     else:
         npc_icon = emoji.require(guild, "difficulty_0_npc")
-        lines.append(f"-# {npc_icon} 0pts **joke badge**")
+        joke_line = f"-# {npc_icon} 0pts **joke badge**"
+        role = _find_challenge_role(guild, challenge)
+        if role is not None:
+            joke_line += f" 〃 {role.mention}"
+        lines.append(joke_line)
 
     victor_count = len(ChallengeCompletionsTemp.get_for_challenge(challenge["id"]))
 
@@ -320,20 +409,21 @@ def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_
         completion_label = "victor" if victor_count == 1 else "victors"
 
     if victor_count > 0:
-        first_victors = ChallengeCompletionsTemp.get_first_for_challenge(challenge["id"])
-
-        if first_victors:
-            first_label = "first victor" if len(first_victors) == 1 else "first victors"
-            first_victor_text = " ".join(f"<@{row['user_id']}>" for row in first_victors)
+        if is_joke:
+            lines.append(f"-# 🎉 **{victor_count}** {completion_label}")
         else:
-            first_label = "first victor"
-            first_victor_text = "*unknown*"
+            first_victors = ChallengeCompletionsTemp.get_first_for_challenge(challenge["id"])
 
-        lines.append(f"-# 🎉 **{victor_count}** {completion_label} 〃 {first_label}: {first_victor_text}")
+            if first_victors:
+                first_label = "first victor" if len(first_victors) == 1 else "first victors"
+                first_victor_text = " ".join(f"<@{row['user_id']}>" for row in first_victors)
+            else:
+                first_label = "first victor"
+                first_victor_text = "*unknown*"
 
+            lines.append(f"-# 🎉 **{victor_count}** {completion_label} 〃 {first_label}: {first_victor_text}")
     else:
         lines.append(f"-# 🎉 ***no** {completion_label} yet!*")
-
     return "\n".join(lines)
 
 def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrades: list[tuple[dict, int]], legacy_badges: list[dict]) -> str:
@@ -363,9 +453,13 @@ def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrade
 
     return "\n".join(lines)
 
+def _find_challenge_role(guild: discord.Guild, challenge: dict) -> discord.Role | None:
+    role_pattern = rf"{re.escape(challenge['name'])}\s*/\+?\d+/"
+    return next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
+
+
 def _challenge_role_label(guild: discord.Guild, challenge: dict) -> str:
-    role_pattern = rf"{re.escape(challenge['name'])}\s*/\d+/"
-    role = next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
+    role = _find_challenge_role(guild, challenge)
     return role.mention if role is not None else f"**{challenge['name']}**"
 
 def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
@@ -512,6 +606,11 @@ def find_challenge(guild: discord.Guild, query: str) -> dict | None:
 
 
 def format_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
+    if challenge["challenge_type"] == 0:
+        return _format_joke_badge_messages(guild, challenge)
+    if challenge["challenge_type"] == -1:
+        return _format_legacy_badge_messages(guild, challenge)
+
     root, upgrades, legacy_badges = _get_challenge_branch(challenge)
     branch = [root, *(upgrade for upgrade, _ in upgrades)]
 
@@ -519,4 +618,9 @@ def format_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
 
 
 def format_single_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
+    if challenge["challenge_type"] == 0:
+        return _format_joke_badge_messages(guild, challenge)
+    if challenge["challenge_type"] == -1:
+        return _format_legacy_badge_messages(guild, challenge)
+
     return [_format_challenge_message(guild, challenge), _format_proof_message(guild, [challenge]), _format_special_notice_message(guild, [challenge])]

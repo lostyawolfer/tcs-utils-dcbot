@@ -107,6 +107,351 @@ def parse_challenge_rules(rules: str) -> dict[str, int]:
 class _ImportedChallenge:
     fields: dict
     parent_index: int | None = None
+    linked_channel_id: int | None = None
+    linked_base_name: str | None = None
+
+
+_SPACING_LINES = {"", "-# ** **", "** **"}
+
+
+IMPORT_ALL_OFFICIAL_CATEGORY_ID = 1439340742295294254
+IMPORT_ALL_CUSTOM_CATEGORY_ID = 1468425269173026990
+IMPORT_ALL_OTHER_CATEGORY_ID = 1571250434943754380
+IMPORT_ALL_IGNORED_FORUM_ID = 1445971061853130812
+IMPORT_ALL_JOKE_DIVIDER_ID = 1499194565196775536
+IMPORT_ALL_LEGACY_DIVIDER_ID = 1571250555484115108
+
+
+@dataclass
+class _PendingImportAll:
+    channel: discord.TextChannel
+    imported_type: str
+    entries: list[_ImportedChallenge]
+    first_victor_ids: list[list[int]]
+
+
+def _is_import_divider_channel(channel: discord.TextChannel) -> bool:
+    return channel.name.lstrip("#").startswith("─")
+
+
+async def _read_import_all_messages(channel: discord.TextChannel) -> list[discord.Message]:
+    try:
+        messages = [message async for message in channel.history(limit=5, oldest_first=True)]
+    except (discord.Forbidden, discord.HTTPException) as error:
+        raise ValueError(f"could not read {channel.mention}: {error}") from error
+
+    if not messages:
+        raise ValueError(f"{channel.mention} is empty")
+    if len(messages) == 5:
+        raise ValueError(f"found 5 or more messages in {channel.mention}; expected at most 4")
+
+    return messages
+
+
+def _standard_import_line_sections(contents: list[str]) -> list[list[str]]:
+    sections = [contents[0].splitlines()]
+    upgrade_lines = contents[1].splitlines()
+    starts = [index for index, line in enumerate(upgrade_lines) if re.match(r"^##\s+<a?:", line)]
+
+    for position, start in enumerate(starts):
+        end = starts[position + 1] if position + 1 < len(starts) else len(upgrade_lines)
+        sections.append(upgrade_lines[start:end])
+
+    return sections
+
+
+def _parse_imported_first_victor_ids(lines: list[str]) -> list[int]:
+    victor_ids: list[int] = []
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line.startswith("-# 🎉"):
+            continue
+
+        first_victor_match = re.search(r"first\s+victors?\s*:\s*(.+)$", line, re.IGNORECASE)
+        victor_text = first_victor_match.group(1) if first_victor_match is not None else line
+
+        for user_id_text in re.findall(r"<@!?(\d+)>", victor_text):
+            user_id = int(user_id_text)
+            if user_id not in victor_ids:
+                victor_ids.append(user_id)
+
+    return victor_ids
+
+
+def _parse_import_all_channel(messages: list[discord.Message], imported_type: str) -> tuple[list[_ImportedChallenge], list[list[int]]]:
+    contents = [message.content for message in messages]
+    kind = _detect_challenge_channel_kind(contents)
+
+    if imported_type in {"official", "custom"}:
+        if kind != "standard":
+            raise ValueError(f"expected a standard challenge channel, but found a {kind} channel")
+        if len(messages) != 4:
+            raise ValueError(f"expected exactly 4 messages, but found {len(messages)}")
+        entries = _parse_challenge_channel(messages)
+
+        sections = _standard_import_line_sections(contents)
+        if len(sections) != len(entries):
+            raise ValueError("could not match first victors to the upgrades")
+
+        first_victor_ids = [_parse_imported_first_victor_ids(section) for section in sections]
+        return entries, first_victor_ids
+
+    if kind != imported_type:
+        raise ValueError(f"the divider says this is a {imported_type} badge, but its contents look like a {kind} badge")
+
+    if imported_type == "joke":
+        if not 2 <= len(messages) <= 4:
+            raise ValueError("a joke badge channel needs a badge message, a proof message, and optionally a requirements message")
+        entries = _parse_joke_badge_channel(messages)
+    else:
+        if len(messages) != 3:
+            raise ValueError(f"expected exactly 3 messages, but found {len(messages)}")
+        entries = _parse_legacy_badge_channel(messages)
+
+    return entries, [[] for _ in entries]
+
+
+async def _build_import_all_plans(guild: discord.Guild) -> tuple[list[_PendingImportAll], dict[int, list[discord.Message]]]:
+    plans: list[_PendingImportAll] = []
+    message_cache: dict[int, list[discord.Message]] = {}
+
+    for category_id, imported_type in ((IMPORT_ALL_OFFICIAL_CATEGORY_ID, "official"), (IMPORT_ALL_CUSTOM_CATEGORY_ID, "custom")):
+        category = guild.get_channel(category_id)
+        if not isinstance(category, discord.CategoryChannel):
+            raise ValueError(f"could not find the {imported_type} challenge category `{category_id}`")
+
+        for channel in sorted(category.channels, key=lambda item: (item.position, item.id)):
+            if channel.id == IMPORT_ALL_IGNORED_FORUM_ID:
+                continue
+            if not isinstance(channel, discord.TextChannel):
+                continue
+            if _is_import_divider_channel(channel):
+                continue
+
+            messages = await _read_import_all_messages(channel)
+            message_cache[channel.id] = messages
+
+            try:
+                entries, first_victor_ids = _parse_import_all_channel(messages, imported_type)
+            except ValueError as error:
+                raise ValueError(f"{channel.mention}: {error}") from error
+
+            plans.append(_PendingImportAll(channel, imported_type, entries, first_victor_ids))
+
+    other_category = guild.get_channel(IMPORT_ALL_OTHER_CATEGORY_ID)
+    if not isinstance(other_category, discord.CategoryChannel):
+        raise ValueError(f"could not find the other badges category `{IMPORT_ALL_OTHER_CATEGORY_ID}`")
+
+    other_type: str | None = None
+
+    for channel in sorted(other_category.channels, key=lambda item: (item.position, item.id)):
+        if not isinstance(channel, discord.TextChannel):
+            continue
+
+        if channel.id == IMPORT_ALL_JOKE_DIVIDER_ID:
+            other_type = "joke"
+            continue
+        if channel.id == IMPORT_ALL_LEGACY_DIVIDER_ID:
+            other_type = "legacy"
+            continue
+        if _is_import_divider_channel(channel):
+            other_type = None
+            continue
+
+        if other_type is None:
+            raise ValueError(f"{channel.mention} is not below the joke-badges or legacy-badges divider")
+
+        messages = await _read_import_all_messages(channel)
+        message_cache[channel.id] = messages
+
+        try:
+            entries, first_victor_ids = _parse_import_all_channel(messages, other_type)
+        except ValueError as error:
+            raise ValueError(f"{channel.mention}: {error}") from error
+
+        plans.append(_PendingImportAll(channel, other_type, entries, first_victor_ids))
+
+    if not plans:
+        raise ValueError("no challenge channels were found")
+
+    return plans, message_cache
+
+
+def _import_role_completions(guild: discord.Guild, cur, extra_challenges: dict[str, int] | None = None) -> tuple[int, int, int]:
+    challenges_by_name = {challenge["name"].casefold(): challenge["id"] for challenge in Challenges.get_all()}
+    if extra_challenges is not None:
+        challenges_by_name.update(extra_challenges)
+
+    pending_completions: set[tuple[int, int]] = set()
+    unknown_role_names: set[str] = set()
+    matched_role_count = 0
+
+    for role in guild.roles:
+        role_info = parse_challenge_role(role)
+        if role_info is None:
+            continue
+
+        challenge_id = challenges_by_name.get(role_info["name"].casefold())
+        if challenge_id is None:
+            unknown_role_names.add(role.name)
+            continue
+
+        matched_role_count += 1
+        for member in role.members:
+            if not member.bot:
+                pending_completions.add((member.id, challenge_id))
+
+    if unknown_role_names:
+        log.info("Completion import ignored roles with unknown challenge names: %s", ", ".join(sorted(unknown_role_names, key=str.casefold)))
+
+    added = 0
+    for user_id, challenge_id in sorted(pending_completions):
+        if ChallengeCompletionsTemp.add(user_id, challenge_id, cur=cur):
+            added += 1
+
+    already_recorded = len(pending_completions) - added
+    return added, already_recorded, matched_role_count
+
+def _trim_spacing(lines: list[str]) -> list[str]:
+    start = 0
+    end = len(lines)
+
+    while start < end and lines[start].strip() in _SPACING_LINES:
+        start += 1
+    while end > start and lines[end - 1].strip() in _SPACING_LINES:
+        end -= 1
+
+    return lines[start:end]
+
+
+def _is_spacing_message(content: str) -> bool:
+    return not _trim_spacing(content.splitlines())
+
+
+def _parse_display_section(content: str, heading: str) -> str:
+    lines = _trim_spacing(content.splitlines())
+    if not lines or heading.casefold() not in lines[0].casefold():
+        raise ValueError(f"expected a {heading!r} section")
+
+    body = _trim_spacing(lines[1:])
+    if not body:
+        raise ValueError(f"the {heading!r} section is empty")
+
+    return "\n".join(body).strip()
+
+
+def _detect_challenge_channel_kind(contents: list[str]) -> str:
+    first = contents[0]
+
+    if "**joke badge**" in first.casefold():
+        return "joke"
+
+    if re.search(r"^-#\s+original challenge name:", first, re.IGNORECASE | re.MULTILINE):
+        return "legacy"
+
+    return "standard"
+
+
+def _validate_special_import(fields: dict) -> None:
+    name = fields["name"]
+    if len(name) > 26:
+        raise ValueError(f"{name!r} is {len(name)} characters long, but the database currently limits challenge names to 26")
+
+
+def _parse_joke_badge_channel(messages: list[discord.Message]) -> list[_ImportedChallenge]:
+    contents = [message.content for message in messages]
+    fields = _parse_imported_challenge(contents[0].splitlines())
+
+    if fields["points"] != 0:
+        raise ValueError("a joke badge must have 0 points")
+
+    # Joke badges never persist challenge rules, even if somebody manually
+    # added rule emoji to the source heading.
+    for key in tuple(fields):
+        if key.startswith("rule_"):
+            del fields[key]
+
+    fields["how_to_prove_singleplayer"] = _parse_display_section(contents[1], "how to prove")
+    fields["how_to_prove_multiplayer"] = ""
+    fields["extra_rule_dying"] = ""
+    fields["extra_rules_other"] = None
+
+    if len(contents) >= 3 and not _is_spacing_message(contents[2]):
+        fields["how_to_prove_multiplayer"] = _parse_display_section(contents[2], "specific requirements")
+
+    for content in contents[3:]:
+        if not _is_spacing_message(content):
+            raise ValueError("joke badge channels may only contain a badge message, proof message, and optional requirements message")
+
+    _validate_special_import(fields)
+    return [_ImportedChallenge(fields)]
+
+
+def _parse_legacy_badge_channel(messages: list[discord.Message]) -> list[_ImportedChallenge]:
+    contents = [message.content for message in messages]
+    lines = contents[0].splitlines()
+
+    name = _imported_challenge_name(lines[0])
+    original_name = None
+    linked_channel_id = None
+    linked_base_name = None
+
+    for raw_line in lines[1:]:
+        line = raw_line.strip()
+        if line in _SPACING_LINES:
+            continue
+
+        if re.fullmatch(r"-#\s+associated role:\s*<@&\d+>", line, re.IGNORECASE):
+            continue
+
+        original_match = re.fullmatch(r"-#\s+original challenge name:\s*(.+)", line, re.IGNORECASE)
+        if original_match is not None:
+            value = original_match.group(1).strip()
+            if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
+                value = value[1:-1].strip()
+            if value.startswith("**") and value.endswith("**"):
+                value = value[2:-2].strip()
+            original_name = value
+            continue
+
+        related_match = re.fullmatch(r"-#\s+related to challenge branch\s+(.+)", line, re.IGNORECASE)
+        if related_match is not None:
+            related = related_match.group(1).strip()
+            channel_match = re.fullmatch(r"<#(\d+)>", related)
+            name_match = re.fullmatch(r"\*\*(.+?)\*\*", related)
+
+            if channel_match is not None:
+                linked_channel_id = int(channel_match.group(1))
+            elif name_match is not None:
+                linked_base_name = name_match.group(1).strip()
+            else:
+                raise ValueError("the legacy badge's related branch must be a channel mention or bold challenge name")
+            continue
+
+        raise ValueError(f"could not parse this line in {name!r}: {line!r}")
+
+    if not original_name:
+        raise ValueError(f"{name!r} has no original challenge name")
+    if linked_channel_id is None and not linked_base_name:
+        raise ValueError(f"{name!r} has no related challenge branch")
+    if "hall of fame" not in contents[1].casefold():
+        raise ValueError("the legacy badge is missing its hall of fame message")
+
+    history = _parse_display_section(contents[2], "history of this badge")
+    fields = {
+        "name": name,
+        "description": original_name,
+        "points": 0,
+        "how_to_prove_singleplayer": history,
+        "how_to_prove_multiplayer": "",
+        "extra_rule_dying": "",
+        "extra_rules_other": None,
+        "is_unobtainable": 1,
+    }
+
+    _validate_special_import(fields)
+    return [_ImportedChallenge(fields, linked_channel_id=linked_channel_id, linked_base_name=linked_base_name)]
 
 
 def _imported_challenge_name(heading: str) -> str:
@@ -232,9 +577,7 @@ def _parse_imported_challenge(lines: list[str]) -> dict:
     return fields
 
 
-def _parse_imported_upgrades(
-    content: str,
-) -> list[tuple[dict, bool]]:
+def _parse_imported_upgrades(content: str) -> list[tuple[dict, bool]]:
     lines = content.splitlines()
     starts = [
         index
@@ -533,6 +876,67 @@ def _get_db_ranked_leaderboard(guild: discord.Guild) -> list[tuple[int, int, lis
 
     return ranked
 
+
+async def _resolve_legacy_base(entry: _ImportedChallenge, guild: discord.Guild, *,
+                               message_cache: dict[int, list[discord.Message]] | None = None, base_overrides: dict[str, dict] | None = None) -> None:
+    base_name = entry.linked_base_name
+
+    if entry.linked_channel_id is not None:
+        linked_channel = guild.get_channel(entry.linked_channel_id)
+        if linked_channel is None:
+            raise ValueError(f"could not find the related challenge channel <#{entry.linked_channel_id}>")
+        if not isinstance(linked_channel, discord.TextChannel):
+            raise ValueError("the legacy badge's related branch is not a text channel")
+        if linked_channel.guild.id != guild.id:
+            raise ValueError("the legacy badge's related branch is not in this server")
+
+        source_messages = message_cache.get(linked_channel.id) if message_cache is not None else None
+
+        if source_messages is None:
+            try:
+                source_messages = [
+                    message
+                    async for message in linked_channel.history(
+                        limit=1, oldest_first=True
+                    )
+                ]
+            except (discord.Forbidden, discord.HTTPException) as error:
+                raise ValueError(
+                    f"could not read {linked_channel.mention}: {error}"
+                ) from error
+
+        if not source_messages:
+            raise ValueError(
+                f"{linked_channel.mention} has no base challenge message"
+            )
+
+        try:
+            base_name = _parse_imported_challenge(
+                source_messages[0].content.splitlines()
+            )["name"]
+        except ValueError as error:
+            raise ValueError(
+                f"could not read the base challenge in "
+                f"{linked_channel.mention}: {error}"
+            ) from error
+
+    base = base_overrides.get(base_name.casefold()) if base_overrides is not None else None
+    if base is None:
+        base = Challenges.get_by_name(base_name)
+
+    if base is None:
+        raise ValueError(f"the base challenge {base_name!r} does not exist in the database; import it before importing this legacy badge")
+    if base["challenge_type"] in (-2, -1, 0) or base.get("upgrade_of_id") is not None:
+        raise ValueError(f"{base_name!r} is not a base challenge")
+
+    entry.fields["upgrade_of_id"] = base["id"]
+
+
+
+
+
+
+
 ##############################################################
 
 
@@ -582,8 +986,7 @@ class ChallengesCog(commands.Cog):
                 + " exceeds Discord's 2000-character limit"
             )
 
-        # Check lengths before sending anything, avoiding partial channels
-        # when one of the four messages is too large.
+        # check lengths before sending anything, avoiding partial channels when one of the four messages is too large
         for content in messages:
             await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
 
@@ -591,25 +994,58 @@ class ChallengesCog(commands.Cog):
     @commands.command(aliases=["import", "chi"])
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def import_challenge(self, ctx: commands.Context, channel: discord.TextChannel, challenge_type: str = "custom"):
-        challenge_type = challenge_type.casefold()
-        type_ids = {"official": 1, "custom": 2}
-
-        if challenge_type not in type_ids: return await ctx.send("challenge type must be `official` or `custom`")
-        if channel.guild.id != ctx.guild.id: return await ctx.send("that channel is not in this server")
+    async def import_challenge(self, ctx: commands.Context, channel: discord.TextChannel, challenge_type: str = "auto"):
+        requested_type = challenge_type.casefold()
+        supported_types = {"auto", "official", "custom", "joke", "legacy"}
+        if requested_type not in supported_types:
+            return await ctx.send("challenge type must be `auto`, `official`, `custom`, `joke`, or `legacy`")
+        if channel.guild.id != ctx.guild.id:
+            return await ctx.send("that channel is not in this server")
 
         try:
             messages = [message async for message in channel.history(limit=5, oldest_first=True)]
-        except (discord.Forbidden, discord.HTTPException) as e:
-            return await ctx.send(f"could not read that channel: {e}")
+        except (discord.Forbidden, discord.HTTPException) as error:
+            return await ctx.send(f"could not read that channel: {error}")
 
-        if len(messages) != 4:
-            return await ctx.send(f"expected exactly 4 messages in {channel.mention}, but found {len(messages)}" + (" or more" if len(messages) == 5 else ""))
+        if not messages:
+            return await ctx.send(f"{channel.mention} is empty")
+        if len(messages) == 5:
+            return await ctx.send(f"found 5 or more messages in {channel.mention}; expected at most 4")
+
+        contents = [message.content for message in messages]
+        kind = _detect_challenge_channel_kind(contents)
+
+        if requested_type == "auto":
+            imported_type = "custom" if kind == "standard" else kind
+        elif kind == "standard" and requested_type in {"official", "custom"}:
+            imported_type = requested_type
+        elif requested_type == kind:
+            imported_type = requested_type
+        else:
+            return await ctx.send(f"that channel looks like a {kind} channel, not a {requested_type} channel")
+
+        if kind == "standard" and len(messages) != 4:
+            return await ctx.send(f"expected exactly 4 messages in {channel.mention}, but found {len(messages)}")
+        if kind == "joke" and not 2 <= len(messages) <= 4:
+            return await ctx.send("a joke badge channel needs a badge message, a proof message, and optionally a requirements message")
+        if kind == "legacy" and len(messages) != 3:
+            return await ctx.send(f"expected exactly 3 messages in {channel.mention}, but found {len(messages)}")
 
         try:
-            entries = _parse_challenge_channel(messages)
-        except ValueError as e:
-            return await ctx.send(f"import failed: {e}")
+            if kind == "joke":
+                entries = _parse_joke_badge_channel(messages)
+            elif kind == "legacy":
+                entries = _parse_legacy_badge_channel(messages)
+            else:
+                entries = _parse_challenge_channel(messages)
+
+            for entry in entries:
+                if kind == "legacy":
+                    await _resolve_legacy_base(entry, ctx.guild)
+        except ValueError as error:
+            return await ctx.send(f"import failed: {error}")
+
+        type_ids = {"official": 1, "custom": 2, "joke": 0, "legacy": -1}
 
         try:
             with database.controller.db_cursor() as cur:
@@ -629,14 +1065,13 @@ class ChallengesCog(commands.Cog):
                     if entry.parent_index is not None:
                         fields["upgrade_of_id"] = created_ids[entry.parent_index]
 
-                    challenge_id = Challenges.create(name, description, points, type_ids[challenge_type], cur=cur, **fields)
+                    challenge_id = Challenges.create(name, description, points, type_ids[imported_type], cur=cur, **fields)
                     created_ids.append(challenge_id)
-        except (ValueError, SQLiteIntegrityError) as e:
-            return await ctx.send(f"import failed; nothing was saved: {e}")
+        except (ValueError, SQLiteIntegrityError) as error:
+            return await ctx.send(f"import failed; nothing was saved: {error}")
 
         summary = "\n".join(f"- `{challenge_id}` {entry.fields['name']}" for challenge_id, entry in zip(created_ids, entries, strict=True))
-        return await ctx.send(f"imported {len(created_ids)} challenges from {channel.mention} as **{challenge_type}**:\n{summary}", allowed_mentions=discord.AllowedMentions.none())
-
+        return await ctx.send(f"imported {len(created_ids)} challenges from {channel.mention} as **{imported_type}**:\n{summary}", allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command(aliases=["ch1", "chs", "1ch"])
     @general.has_perms("owner")
@@ -656,42 +1091,117 @@ class ChallengesCog(commands.Cog):
         for content in messages: await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
         return None
 
-
     @commands.command()
     @general.has_perms("owner")
     @general.try_bot_perms
     async def import_completions(self, ctx: commands.Context):
-        challenges_by_name = {challenge["name"].casefold(): challenge["id"] for challenge in Challenges.get_all()}
-        pending_completions: set[tuple[int, int]] = set()
-        unknown_role_names: set[str] = set()
-        matched_role_count = 0
-
-        for role in ctx.guild.roles:
-            role_info = parse_challenge_role(role)
-            if role_info is None:
-                continue
-
-            challenge_id = challenges_by_name.get(role_info["name"].casefold())
-            if challenge_id is None:
-                unknown_role_names.add(role.name)
-                continue
-
-            matched_role_count += 1
-            for member in role.members:
-                if not member.bot:
-                    pending_completions.add((member.id, challenge_id))
-
-        if unknown_role_names:
-            log.info("Completion import ignored roles with unknown challenge names: %s", ", ".join(sorted(unknown_role_names, key=str.casefold)))
-
-        added = 0
         with database.controller.db_cursor() as cur:
-            for user_id, challenge_id in sorted(pending_completions):
-                if ChallengeCompletionsTemp.add(user_id, challenge_id, cur=cur):
-                    added += 1
+            added, already_recorded, matched_role_count = _import_role_completions(ctx.guild, cur)
 
-        already_recorded = len(pending_completions) - added
         await ctx.send(f"imported **{added}** new completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded")
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def import_all(self, ctx: commands.Context, option: str = ""):
+        option = option.casefold()
+        if option not in {"", "with_channels"}:
+            return await ctx.send("usage: `.import_all [with_channels]`")
+
+        link_channels = option == "with_channels"
+
+        try:
+            plans, message_cache = await _build_import_all_plans(ctx.guild)
+
+            seen_names: dict[str, str] = {}
+            for plan in plans:
+                for entry in plan.entries:
+                    name = entry.fields["name"]
+                    folded_name = name.casefold()
+                    if folded_name in seen_names:
+                        raise ValueError(f"duplicate challenge name {name!r}; it conflicts with {seen_names[folded_name]!r}")
+                    seen_names[folded_name] = name
+        except ValueError as error:
+            return await ctx.send(f"import failed; nothing was saved: {error}")
+
+        type_ids = {"official": 1, "custom": 2, "joke": 0, "legacy": -1}
+        created_by_plan: list[list[int]] = []
+        created_name_to_id: dict[str, int] = {}
+        base_overrides: dict[str, dict] = {}
+        first_victor_work: set[tuple[int, int]] = set()
+
+        try:
+            with database.controller.db_cursor() as cur:
+                for plan in plans:
+                    created_ids: list[int] = []
+
+                    for entry in plan.entries:
+                        name = entry.fields["name"]
+
+                        if Challenges.get_by_name(name, cur=cur) is not None:
+                            raise ValueError(f"a challenge named {name!r} already exists")
+
+                        if plan.imported_type == "legacy":
+                            await _resolve_legacy_base(entry, ctx.guild, message_cache=message_cache, base_overrides=base_overrides)
+
+                        fields = dict(entry.fields)
+                        name = fields.pop("name")
+                        description = fields.pop("description")
+                        points = fields.pop("points")
+
+                        if entry.parent_index is not None:
+                            fields["upgrade_of_id"] = created_ids[entry.parent_index]
+
+                        if link_channels:
+                            fields["linked_channel_id"] = plan.channel.id
+
+                        challenge_id = Challenges.create(name, description, points, type_ids[plan.imported_type], cur=cur, **fields)
+                        created_ids.append(challenge_id)
+                        created_name_to_id[name.casefold()] = challenge_id
+
+                        if plan.imported_type in {"official", "custom"} and entry.parent_index is None:
+                            base_overrides[name.casefold()] = {"id": challenge_id, "challenge_type": type_ids[plan.imported_type], "upgrade_of_id": fields.get("upgrade_of_id")}
+
+                    created_by_plan.append(created_ids)
+
+                added, already_recorded, matched_role_count = _import_role_completions(ctx.guild, cur, extra_challenges=created_name_to_id)
+
+                # Ensure first victors have completion rows even if their current roles were removed before this import.
+                for plan, created_ids in zip(plans, created_by_plan, strict=True):
+                    for challenge_id, victor_ids in zip(created_ids, plan.first_victor_ids, strict=True):
+                        for user_id in victor_ids:
+                            ChallengeCompletionsTemp.add(user_id, challenge_id, cur=cur)
+                            first_victor_work.add((user_id, challenge_id))
+
+        except (ValueError, SQLiteIntegrityError) as error:
+            return await ctx.send(f"import failed; nothing was saved: {error}")
+
+        for user_id, challenge_id in sorted(first_victor_work):
+            ChallengeCompletionsTemp.mark_first(user_id, challenge_id)
+
+        challenge_count = sum(len(ids) for ids in created_by_plan)
+        link_summary = " Channel links were saved." if link_channels else " No channel links were changed."
+
+        return await ctx.send(
+            f"imported **{challenge_count}** challenges from **{len(plans)}** channels. Imported **{added}** new role completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded. Marked **{len(first_victor_work)}** first-victor records." + link_summary)
+
+    @commands.command(aliases=["relink_challenge", "link_ch"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def link_challenge(self, ctx: commands.Context, channel: discord.TextChannel, *, query: str):
+        if channel.guild.id != ctx.guild.id:
+            return await ctx.send("that channel is not in this server")
+
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        previous_channel_id = challenge.get("linked_channel_id")
+        Challenges.update(challenge["id"], linked_channel_id=channel.id)
+
+        action = "relinked" if previous_channel_id is not None else "linked"
+        previous = f" (previously <#{previous_channel_id}>)" if previous_channel_id is not None else ""
+        return await ctx.send(f"{action} **{challenge['name']}** to {channel.mention}{previous}", allowed_mentions=discord.AllowedMentions.none())
 
 
     @commands.command(aliases=["dbpoints", "dbpts"])

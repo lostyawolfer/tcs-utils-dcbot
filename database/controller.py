@@ -135,6 +135,8 @@ def create_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 upgrade_of_id INTEGER,
                 challenge_type INTEGER NOT NULL CHECK (challenge_type IN (-2, -1, 0, 1, 2, 3)),
+                
+                linked_channel_id INTEGER,
 
                 name TEXT NOT NULL UNIQUE CHECK (length(name) <= 26),
                 description TEXT NOT NULL,
@@ -271,6 +273,7 @@ class Challenges:
         {
             "upgrade_of_id",
             "challenge_type",
+            "linked_channel_id",
             "name",
             "description",
             "points",
