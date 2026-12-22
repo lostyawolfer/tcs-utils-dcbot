@@ -14,6 +14,7 @@ import discord
 from discord.ext import commands, tasks
 
 from modules import activity, badges, general, role_management, verification
+from modules.emoji import load_app_emoji
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class CoreCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
+        await load_app_emoji(self.bot)
         await general.send('-# bot started', 'mod_chat')
         msg = await general.send(f':radio_button: bot connected... {VERSION}')
         await general.set_status('starting up...', status=discord.Status.idle)  # type: ignore

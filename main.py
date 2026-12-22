@@ -35,7 +35,6 @@ EXTENSIONS: list[str] = [
 
 async def main():
     create_db()
-    await load_app_emoji(bot)
 
     async with bot:
         for ext in EXTENSIONS:
