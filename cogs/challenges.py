@@ -1284,7 +1284,7 @@ class ChallengesCog(commands.Cog):
     @commands.command()
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def add_completions(self, ctx: commands.Context, query: str, *args):
+    async def add_comp(self, ctx: commands.Context, query: str, *args):
         challenge = challenges.find_challenge(ctx.guild, query)
         if challenge is None:
             return await ctx.send("challenge not found")
@@ -1297,6 +1297,26 @@ class ChallengesCog(commands.Cog):
                 except commands.MemberNotFound:
                     return await ctx.send(f"couldn't find member: `{arg}`")
 
+        await challenges.sync_linked_challenge(self.bot, challenge)
+        return await ctx.send("done")
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def reject_comp(self, ctx: commands.Context, query: str, *args):
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        with controller.db_cursor() as cur:
+            for arg in args:
+                try:
+                    member = await commands.MemberConverter().convert(ctx, arg)
+                    ChallengeCompletionsTemp.remove(member.id, challenge['id'], cur=cur)
+                except commands.MemberNotFound:
+                    return await ctx.send(f"couldn't find member: `{arg}`")
+
+        await challenges.sync_linked_challenge(self.bot, challenge)
         return await ctx.send("done")
 
     @commands.command()
