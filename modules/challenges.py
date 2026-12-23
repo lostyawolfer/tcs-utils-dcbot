@@ -330,9 +330,9 @@ def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_
 
     heading_line = f"{heading} {icon} {challenge['name']}"
     if challenge.get("is_unobtainable") == 1:
-        status_icon = str(get_challenge_emoji(guild, "no_warning"))
+        status_icon = str(emoji.require(guild, "no_warning"))
     elif challenge.get("special_notice") is not None:
-        status_icon = str(get_challenge_emoji(guild, "restricted"))
+        status_icon = str(emoji.require(guild, "required"))
     else:
         status_icon = None
 
