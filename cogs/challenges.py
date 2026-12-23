@@ -3,6 +3,8 @@ import database.controller
 import logging
 import re
 import time
+
+from database import controller
 from .points import SECONDS_PER_MONTH, format_badge_embed, format_number, get_worn_challenge
 from database.controller import Challenges, ChallengeCompletionsTemp, Members
 from dataclasses import dataclass
@@ -1269,12 +1271,31 @@ class ChallengesCog(commands.Cog):
         if challenge is None:
             return await ctx.send("challenge not found")
 
-        for arg in args:
-            try:
-                member = await commands.MemberConverter().convert(ctx, arg)
-                ChallengeCompletionsTemp.mark_first(member.id, challenge['id'])
-            except commands.MemberNotFound:
-                return await ctx.send(f"couldn't find member: `{arg}`")
+        with controller.db_cursor() as cur:
+            for arg in args:
+                try:
+                    member = await commands.MemberConverter().convert(ctx, arg)
+                    ChallengeCompletionsTemp.mark_first(member.id, challenge['id'], cur=cur)
+                except commands.MemberNotFound:
+                    return await ctx.send(f"couldn't find member: `{arg}`")
+
+        return await ctx.send("done")
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def add_completions(self, ctx: commands.Context, query: str, *args):
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        with controller.db_cursor() as cur:
+            for arg in args:
+                try:
+                    member = await commands.MemberConverter().convert(ctx, arg)
+                    ChallengeCompletionsTemp.add(member.id, challenge['id'], cur=cur)
+                except commands.MemberNotFound:
+                    return await ctx.send(f"couldn't find member: `{arg}`")
 
         return await ctx.send("done")
 
@@ -1287,15 +1308,14 @@ class ChallengesCog(commands.Cog):
             return await ctx.send("challenge not found")
 
         await challenges.sync_linked_challenge(self.bot, challenge)
-        return ctx.send('done')
+        return await ctx.send('done')
 
     @commands.command()
     @general.has_perms("owner")
     @general.try_bot_perms
     async def sync_all(self, ctx: commands.Context):
-
         await challenges.sync_all_linked_challenges(self.bot)
-        return ctx.send('done')
+        return await ctx.send('done')
 
 
 async def setup(bot: commands.Bot):
