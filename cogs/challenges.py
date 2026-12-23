@@ -1198,6 +1198,10 @@ class ChallengesCog(commands.Cog):
 
         previous_channel_id = challenge.get("linked_channel_id")
         Challenges.update(challenge["id"], linked_channel_id=channel.id)
+        try:
+            await challenges.sync_linked_challenge(self.bot, {**challenge, "linked_channel_id": channel.id})
+        except (ValueError, discord.DiscordException) as error:
+            return await ctx.send(f"saved the channel link, but could not sync the messages: {error}")
 
         action = "relinked" if previous_channel_id is not None else "linked"
         previous = f" (previously <#{previous_channel_id}>)" if previous_channel_id is not None else ""
@@ -1273,6 +1277,25 @@ class ChallengesCog(commands.Cog):
                 return await ctx.send(f"couldn't find member: `{arg}`")
 
         return await ctx.send("done")
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def sync_ch(self, ctx: commands.Context, *query):
+        challenge = challenges.find_challenge(ctx.guild, ' '.join(query))
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        await challenges.sync_linked_challenge(self.bot, challenge)
+        return ctx.send('done')
+
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def sync_all(self, ctx: commands.Context):
+
+        await challenges.sync_all_linked_challenges(self.bot)
+        return ctx.send('done')
 
 
 async def setup(bot: commands.Bot):

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import discord
 from dataclasses import dataclass
+
+from discord.ext import commands
+
 from database.controller import Challenges, ChallengeCompletionsTemp
 from . import emoji
 
@@ -62,6 +66,10 @@ RNG_NAMES = {
     4: "very high",
     5: "absurd",
 }
+
+
+_LINKED_MESSAGE_COLUMNS = [f"linked_channel_message_id_{index}" for index in range(1, 5)]
+_linked_sync_locks: dict[int, asyncio.Lock] = {}
 
 
 
@@ -624,3 +632,107 @@ def format_single_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
         return _format_legacy_badge_messages(guild, challenge)
 
     return [_format_challenge_message(guild, challenge), _format_proof_message(guild, [challenge]), _format_special_notice_message(guild, [challenge])]
+
+
+
+
+
+async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
+    """Create or update a challenge's linked messages. Returns posted, updated, or unlinked."""
+    challenge_id = challenge["id"]
+    lock = _linked_sync_locks.setdefault(challenge_id, asyncio.Lock())
+
+    async with lock:
+        channel_id = challenge.get("linked_channel_id")
+        if channel_id is None:
+            return "unlinked"
+
+        channel = bot.get_channel(channel_id)
+        if channel is None:
+            channel = await bot.fetch_channel(channel_id)
+
+        if not isinstance(channel, discord.TextChannel):
+            raise ValueError(f"linked channel {channel_id} is not an accessible text channel")
+
+        contents = format_challenge(channel.guild, challenge)
+        if not 1 <= len(contents) <= 4:
+            raise ValueError(f"{challenge['name']!r} formatted into {len(contents)} messages; expected between 1 and 4")
+
+        oversized = [index for index, content in enumerate(contents, start=1) if len(content) > 2000]
+        if oversized:
+            raise ValueError(f"cannot sync {challenge['name']!r}; message(s) {', '.join(map(str, oversized))} exceed Discord's 2000-character limit")
+
+        stored_ids = [challenge.get(column) for column in _LINKED_MESSAGE_COLUMNS]
+        expected_ids = stored_ids[: len(contents)]
+        tracked_ids = [message_id for message_id in stored_ids if message_id is not None]
+        fetched: dict[int, discord.Message] = {}
+        missing = any(message_id is None for message_id in expected_ids)
+
+        for message_id in tracked_ids:
+            try:
+                fetched[message_id] = await channel.fetch_message(message_id)
+            except discord.NotFound:
+                missing = True
+
+        async def repost() -> str:
+            # If deletion fails for permissions or another API error, abort rather
+            # than posting a duplicate set alongside messages we could not remove.
+            for message in reversed(list(fetched.values())):
+                try:
+                    await message.delete()
+                except discord.NotFound:
+                    pass
+
+            new_ids = [None, None, None, None]
+
+            for index, content in enumerate(contents):
+                message = await channel.send(content, allowed_mentions=discord.AllowedMentions.none())
+                new_ids[index] = message.id
+
+                # Save after every post. If a later post fails, the next sync can
+                # discover the incomplete set, clean it up, and repost safely.
+                Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, new_ids)))
+
+            return "posted"
+
+        if missing:
+            return await repost()
+
+        # All expected messages existed when fetched. A message can still be
+        # deleted between fetching and editing, so handle that as a full repost.
+        try:
+            for message_id, content in zip(expected_ids, contents):
+                await fetched[message_id].edit(content=content, allowed_mentions=discord.AllowedMentions.none())
+        except discord.NotFound:
+            return await repost()
+
+        # This normally does nothing because challenges currently have four
+        # messages, but it cleans up stale IDs if formatting ever returns fewer.
+        for stale_id in stored_ids[len(contents) :]:
+            if stale_id is not None and stale_id in fetched:
+                try:
+                    await fetched[stale_id].delete()
+                except discord.NotFound:
+                    pass
+
+        final_ids = expected_ids + [None] * (4 - len(expected_ids))
+        Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, final_ids)))
+        return "updated"
+
+
+async def sync_all_linked_challenges(bot: commands.Bot) -> dict[str, int]:
+    results = {"posted": 0, "updated": 0, "failed": 0}
+
+    for challenge in Challenges.get_all():
+        if challenge.get("linked_channel_id") is None:
+            continue
+
+        try:
+            status = await sync_linked_challenge(bot, challenge)
+        except Exception:
+            results["failed"] += 1
+            print("failed to sync linked challenge %s (%s)", challenge.get("name"), challenge.get("id"))
+        else:
+            results[status] = results.get(status, 0) + 1
+
+    return results

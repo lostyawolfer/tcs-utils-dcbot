@@ -137,6 +137,10 @@ def create_db():
                 challenge_type INTEGER NOT NULL CHECK (challenge_type IN (-2, -1, 0, 1, 2, 3)),
                 
                 linked_channel_id INTEGER,
+                linked_channel_message_id_1 INTEGER,
+                linked_channel_message_id_2 INTEGER,
+                linked_channel_message_id_3 INTEGER,
+                linked_channel_message_id_4 INTEGER,
 
                 name TEXT NOT NULL UNIQUE CHECK (length(name) <= 26),
                 description TEXT NOT NULL,
@@ -183,6 +187,17 @@ def create_db():
                 FOREIGN KEY(user_id) REFERENCES members(user_id),
                 FOREIGN KEY(challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
                 CONSTRAINT uq_completion UNIQUE (user_id, challenge_id)
+            )
+        ''')
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS challenge_relations(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                parent_id INTEGER NOT NULL,
+                child_id INTEGER NOT NULL,
+                
+                FOREIGN KEY(parent_id) REFERENCES challenges(id) ON DELETE CASCADE,
+                FOREIGN KEY(child_id) REFERENCES challenges(id) ON DELETE CASCADE,
+                CONSTRAINT uq_relation UNIQUE (parent_id, child_id)
             )
         ''')
 
@@ -274,6 +289,10 @@ class Challenges:
             "upgrade_of_id",
             "challenge_type",
             "linked_channel_id",
+            "linked_channel_message_id_1",
+            "linked_channel_message_id_2",
+            "linked_channel_message_id_3",
+            "linked_channel_message_id_4",
             "name",
             "description",
             "points",
