@@ -183,10 +183,10 @@ verification_messages = {
 
     # ── Verification event messages ──
     "verif_ping": "## <:required:1574948968624820324> <@&{VERIFIER_ROLE_ID}> new **{name}** completion!\n-# after watching the video click \"verify\" on the pinned message above\n-# if something needs a moderator, click \"request mod\" instead\n-# make sure the correct challenge is selected",
-    "verif_in_progress": "<:yes:1463357188964618413> verified by {mention} // {remaining} more needed",
-    "verif_complete": "<:yes:1463357188964618413> verified by {mention} // run is verified!",
-    "verif_done_bot": "# <:doors_trophy:1499481077272674456> verified {role_mention} completion",
-    "verif_done_thread": "<:doors_trophy:1499481077272674456> {role_mention} finished verification!\n-# the role was given automatically\n-# the bot doesn't do <#1427066908812906526> posts yet, if one needs to be done - do it",
+    "verif_in_progress": "<:yes:1463357188964618413> verified by {mention} 〃 {remaining} more needed",
+    "verif_complete": "<:yes:1463357188964618413> verified by {mention} 〃 run is verified!",
+    "verif_done_bot": "# <:doors_trophy:1499481077272674456> {role_mention}",
+    "verif_done_thread": "# <:doors_trophy:1499481077272674456> {role_mention} is verified!",
 
     # ── Owner override / verification prompts ──
     "prompt_self_verify_owner": "you're the runner of this run **and** the server owner.\nare you sure you want to verify yourself?",
