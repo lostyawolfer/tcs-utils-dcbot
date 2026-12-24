@@ -138,8 +138,8 @@ verification_messages = {
     "btn_official": "official challenge",
     "btn_custom": "custom challenge",
     "btn_joke": "joke badge",
-    "btn_fail": "this is a failed or incomplete run",
-    "btn_reopen": "make this a verification request",
+    "btn_fail": "this is saved or failed",
+    "btn_reopen": "request verification",
     "btn_tab_official": "official challenge",
     "btn_tab_custom": "custom challenge",
     "btn_tab_joke": "joke badge",
@@ -159,19 +159,19 @@ verification_messages = {
     "btn_next": "next >",
 
     # ── Main bot message (pinned) ──
-    "msg_header_title": "# <:doors_clock:1499578504000311386> {role_mention} completion",
-    "msg_header_body": "{op_mention} completed **{name}**",
+    "msg_header_title": "# {emoji} __{name}__",
+    "msg_header_body": "-# *run by {op_mention}*",
     "msg_body_reported": "## <:disconnect:1499465485144686682> reported - awaiting moderator review",
     "msg_body_manual": "## <:required:1574948968624820324> manual mode - only moderators can act",
-    "msg_body_ready": "## <:yes:1463357188964618413> video is ready // {done}/{needed} verifications",
-    "msg_body_ready_last": "-# last verifier: {last}",
-    "msg_body_uploading": "## <:doors_globe:1499578536904622101> the video is uploading",
-    "msg_body_uploading_check": "-# will ping the verifiers when the video is ready\n-# next check: <t:{ts}:R>",
+    "msg_body_ready": "## <a:waiting:1564359369330659579> awaiting verification 〃 {done}/{needed}",
+    "msg_body_ready_last": "verified by: {verifiers}",
+    "msg_body_uploading": "## <:doors_globe:1499578536904622101> uploading",
+    "msg_body_uploading_check": "next check is <t:{ts}:R>",
     "msg_body_uploading_hint": "",
     "msg_body_no_video": "## <:not_applicable:1500106312560672912> waiting for a youtube link\n-# send a link! make sure the video isn't private and is either unlisted or public",
     "msg_body_no_footage": "## <:no:1454950318042255410> no footage or other platform",
     "msg_body_no_video_hint": "edit your post or paste a youtube link in this chat",
-    "msg_url_line": "-# {url}",
+    "msg_url_line": "### <{url}>",
 
     # ── Flow messages ──
     "flow_start": "# <@{op_id}>, what challenge did you complete?\nselect a category below",
@@ -228,7 +228,8 @@ verification_messages = {
     "reject_cancelled": "rejection cancelled",
     "reject_notify": "<:death:1454943637904425141> {mention} rejected this run",
     "rejected_resolved": "<:doors_clock:1499578504000311386> {mention} reinstated the run",
-    "msg_body_rejected": "## <:no:1454950318042255410> run rejected",
+    "msg_body_rejected": "## <:no:1454950318042255410> rejected",
+    "msg_body_rejected_by": "rejected by {rejected_by}",
 
     # ── Verification completion ──
     "msg_body_verified_by": "verified by {verifiers}",

@@ -15,15 +15,18 @@ from discord.ext import commands, tasks
 
 from modules import activity, badges, general, role_management, verification
 from modules.emoji import load_app_emoji
+from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.7-21'
+VERSION = 'v6.2.8'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
 - ahh almost almost rttcs+p1 step 2
+- like fr fr it's almost done
+- also <#1502768684085678200> design changes i hope you like them (also actually for real fixed the adding everyone who completed the challenge to the thread for real this time)
 """
 
 
@@ -59,6 +62,7 @@ class CoreCog(commands.Cog):
     async def on_ready(self):
         await load_app_emoji(self.bot)
         await general.send('-# bot started', 'mod_chat')
+
         msg = await general.send(f':radio_button: bot connected... {VERSION}')
         await general.set_status('starting up...', status=discord.Status.idle)  # type: ignore
         await self.bot.wait_until_ready()
@@ -72,6 +76,7 @@ class CoreCog(commands.Cog):
         await msg.edit(content=':radio_button: restoring verification sessions...')
         await verification.restore_sessions(self.bot)
         await msg.edit(content=f':green_circle: restart complete!{CHANGELOG}')
+        await sync_all_linked_challenges(self.bot)
 
         if not self.member_checker.is_running():
             self.member_checker.start()
