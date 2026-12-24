@@ -6,32 +6,14 @@ from modules import config
 import discord
 from discord import mentions, AllowedMentions
 from discord.ext import commands
-from database.controller import Members
+from database.controller import ChallengeCompletionsTemp, Members
 from modules import general
 from modules.challenges import get_challenge_emoji
-from modules.points import calculate_points, get_ranked_leaderboard, parse_challenge_role
+from modules.points import get_ranked_leaderboard, parse_challenge_role
 
 log = logging.getLogger(__name__)
 
 SECONDS_PER_MONTH = 30 * 24 * 60 * 60
-
-
-def get_sorted_challenges(member: discord.Member) -> list[dict]:
-    """Return completed challenges by points, then alphabetically by name."""
-    challenges = []
-
-    for role in member.roles:
-        info = parse_challenge_role(role)
-        if info:
-            challenges.append(info)
-
-    return sorted(
-        challenges,
-        key=lambda challenge: (
-            -challenge["points"],
-            challenge["name"].lower(),
-        ),
-    )
 
 
 def get_worn_challenge(member: discord.Member, challenges: list[dict]) -> dict | None:
@@ -118,84 +100,50 @@ async def stat_checker(ctx, member: discord.Member = None):
     if not member:
         member = ctx.author
 
-    total_points, _ = calculate_points(member)
-    challenges = get_sorted_challenges(member)
-    worn_challenge = get_worn_challenge(member, challenges)
+    completed_challenges = ChallengeCompletionsTemp.get_for_user(member.id)
+    total_points = ChallengeCompletionsTemp.get_user_points(member.id)
+    worn_challenge = get_worn_challenge(member, completed_challenges)
 
     position_info = "*unranked*"
-    ranked_leaderboard = get_ranked_leaderboard(ctx.guild)
-
-    for rank, _, members in ranked_leaderboard:
+    for rank, _, members in get_ranked_leaderboard(ctx.guild):
         if member in members:
-            # tied_members = [
-            #     other.mention for other in members if other.id != member.id
-            # ]
             position_info = f"**#{rank}**"
-            # if tied_members:
-            #     position_info += f" (tied with {', '.join(tied_members)})"
             break
 
-    badge_embed = format_badge_embed(member.guild, challenges)
-
-
+    badge_embed = format_badge_embed(member.guild, completed_challenges)
     title = f"# {member.mention}'s profile"
+
     if worn_challenge:
         title += " " + str(get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"]))
 
     response_lines = [title]
-
     first_appearance_at = Members.get_first_appearance_at(member.id)
+
     if first_appearance_at is not None:
         response_lines.append(f"-# first appearance: **<t:{first_appearance_at}:d>** _<t:{first_appearance_at}:R>_")
     else:
-        response_lines.append(f"-# first appearance: *never")
+        response_lines.append("-# first appearance: *never*")
+
     last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
     response_lines.append(f"-# messages last month: `{format_number(last_month_messages)}`")
     response_lines.append("")
-
     response_lines.append(f"total life savings: **`{total_points} pts`**")
     response_lines.append(f"leaderboard position: {position_info}")
-    response_lines.append(f"## __top-3 hardest__")
+    response_lines.append("## __top-3 hardest__")
 
-    if challenges:
-        for index, challenge in enumerate(challenges[:3], start=1):
-            emoji = get_challenge_emoji(member.guild, challenge["name"], challenge["points"])
+    if completed_challenges:
+        for index, challenge in enumerate(completed_challenges[:3], start=1):
+            icon = get_challenge_emoji(member.guild, challenge["name"], challenge["points"])
             worn_marker = " *(worn)*" if challenge is worn_challenge else ""
-            response_lines.append(
-                f"{index}. {emoji} **{challenge['name']}**  "
-                f"*`{challenge['points']} pts`*{worn_marker}"
-            )
+            response_lines.append(f"{index}. {icon} **{challenge['name']}**  *`{challenge['points']} pts`*{worn_marker}")
     else:
         response_lines.append("*none*")
 
-    if worn_challenge and worn_challenge not in challenges[:3]:
+    if worn_challenge and worn_challenge not in completed_challenges[:3]:
         worn_emoji = get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"])
-        response_lines.append(
-            f"-# worn badge: {worn_emoji} **{worn_challenge['name']}**  "
-            f"*`{worn_challenge['points']} pts`*"
-        )
+        response_lines.append(f"-# worn badge: {worn_emoji} **{worn_challenge['name']}**  *`{worn_challenge['points']} pts`*")
 
-    response_lines.extend([f"-# total badges: **{len(challenges)}**"])
-
-    # total_messages = Members.get_message_count(member.id)
-    # last_month_messages = Members.get_message_count(member.id, int(time.time()) - SECONDS_PER_MONTH)
-    # last_message_at = Members.get_last_message_at(member.id)
-    # first_appearance_at = Members.get_first_appearance_at(member.id)
-
-    # response_lines.extend(
-    #     [
-    #         #f"total messages: **`{format_number(total_messages)}`**",
-    #         f"messages last month: `{format_number(last_month_messages)}`",
-    #     ]
-    # )
-
-    # if last_message_at is not None:
-    #     response_lines.append(
-    #         f"last active: **<t:{last_message_at}:f> _<t:{last_message_at}:R>_**"
-    #     )
-    # else:
-    #     response_lines.append("last active: *never*")
-
+    response_lines.append(f"-# total badges: **{len(completed_challenges)}**")
 
     await ctx.send("\n".join(response_lines), allowed_mentions=discord.AllowedMentions.none(), embed=badge_embed)
 
@@ -208,8 +156,8 @@ async def activity_checker(ctx, member: discord.Member = None):
     last_message_at = Members.get_last_message_at(member.id)
     first_appearance_at = Members.get_first_appearance_at(member.id)
 
-    total_points, _ = calculate_points(member)
-    challenges = get_sorted_challenges(member)
+    total_points = ChallengeCompletionsTemp.get_user_points(member.id)
+    challenges = ChallengeCompletionsTemp.get_for_user(member.id)
 
     position_info = "*unranked*"
     ranked_leaderboard = get_ranked_leaderboard(ctx.guild)
@@ -244,7 +192,7 @@ async def inactive_checker(ctx: discord.ext.commands.Context):
     for member in members:
         total_messages = Members.get_message_count(member.id)
         last_message_at = Members.get_last_message_at(member.id)
-        total_points, _ = calculate_points(member)
+        total_points = ChallengeCompletionsTemp.get_user_points(member.id)
 
         last_active = f"<t:{int(last_message_at)}:R>" if last_message_at else "an eternity ago"
 

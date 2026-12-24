@@ -1,6 +1,7 @@
 import re
 import discord
 from typing import Optional, List, Tuple
+from database.controller import ChallengeCompletionsTemp
 from modules import config
 from modules.role_management import RoleSession
 
@@ -45,46 +46,26 @@ def parse_challenge_role(role: discord.Role) -> Optional[dict]:
     }
 
 
-def calculate_points(member: discord.Member) -> tuple[int, List[int]]:
-    total = 0
-    challenge_roles = []
-    for role in member.roles:
-        role_info = parse_challenge_role(role)
-        if role_info:
-            total += role_info['points']
-            challenge_roles.append((role_info['points'], role.id))
-    challenge_roles.sort(reverse=True, key=lambda x: x[0])
-    return total, [role_id for _, role_id in challenge_roles]
-
-
 def get_leaderboard(guild: discord.Guild) -> List[Tuple[discord.Member, int]]:
-    """Get leaderboard sorted by points."""
-    leaderboard = []
+    points_by_user = ChallengeCompletionsTemp.get_user_points_bulk()
+    leaderboard = [(member, points_by_user[member.id]) for member in guild.members if not member.bot and points_by_user.get(member.id, 0) > 0]
 
-    for member in guild.members:
-        if member.bot:
-            continue
-        total_points, _ = calculate_points(member)
-        if total_points > 0:
-            leaderboard.append((member, total_points))
-
-    leaderboard.sort(key=lambda x: (-x[1], x[0].id))
+    leaderboard.sort(key=lambda entry: (-entry[1], entry[0].id))
     return leaderboard
 
 
 def get_ranked_leaderboard(guild: discord.Guild) -> list[tuple[int, int, list[discord.Member]]]:
     leaderboard = get_leaderboard(guild)
-
     ranked_entries: list[tuple[int, int, list[discord.Member]]] = []
     previous_points = None
-    unique_rank = 0
 
-    for member, points in leaderboard:
+    for position, (member, points) in enumerate(leaderboard, start=1):
         if points != previous_points:
-            unique_rank += 1
-            ranked_entries.append((unique_rank, points, [member]))
+            rank = position
+            ranked_entries.append((rank, points, [member]))
         else:
             ranked_entries[-1][2].append(member)
+
         previous_points = points
 
     return ranked_entries
@@ -179,7 +160,7 @@ async def update_leaderboard_message(bot, guild: discord.Guild):
 
     ranked_leaderboard = get_ranked_leaderboard(guild)
 
-    lines = ['# __THE LEADERBOARD__', '\n-# ** **']
+    lines = ['# __**THE LEADERBOARD**__', '\n-# ** **']
 
     for rank_idx, (actual_rank, points, members) in enumerate(ranked_leaderboard):
         if rank_idx >= 15:

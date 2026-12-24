@@ -22,7 +22,6 @@ from discord.ext import commands
 from modules import activity, badges, config, general
 from modules.config import TARGET_GUILD
 from modules.points import (
-    calculate_points,
     get_member_rank,
     has_all_challenges,
     parse_challenge_role,
@@ -30,7 +29,7 @@ from modules.points import (
 )
 from modules.role_management import RoleSession
 
-from database.controller import Members as DBMembers
+from database.controller import Members as DBMembers, ChallengeCompletionsTemp
 
 log = logging.getLogger(__name__)
 
@@ -108,7 +107,7 @@ class ServerEventsCog(commands.Cog):
                             f'{emoji} {after.mention} {announce} **{role_info["name"]}** ({role_info["points"]} pts)')
 
                         new_rank = get_member_rank(after.guild, after)
-                        current_pts = calculate_points(after)[0]
+                        current_pts = ChallengeCompletionsTemp.get_user_points(after.id)
                         log_msg = (
                             f"{emoji} {after.mention} got **{role_info['name']}** [`"
                             f"+{role_info['points']} pts`] - `{current_pts} pts` total; #{new_rank} on leaderboard"
@@ -128,7 +127,7 @@ class ServerEventsCog(commands.Cog):
                             f'<:no:1454950318042255410> {after.mention}\'s **{role_info["name"]}** {announce}completion was taken')
 
                         new_rank = get_member_rank(after.guild, after)
-                        current_pts = calculate_points(after)[0]
+                        current_pts = ChallengeCompletionsTemp.get_user_points(after.id)
                         log_msg = (
                             f"<:no:1454950318042255410> {after.mention}'s completion of **{role_info['name']}** was revoked [`"
                             f"-{role_info['points']} pts`] - `{current_pts} pts` total; #{new_rank} on leaderboard"

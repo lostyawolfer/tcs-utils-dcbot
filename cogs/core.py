@@ -19,14 +19,12 @@ from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.8'
+VERSION = 'v6.2.9'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- ahh almost almost rttcs+p1 step 2
-- like fr fr it's almost done
-- also <#1502768684085678200> design changes i hope you like them (also actually for real fixed the adding everyone who completed the challenge to the thread for real this time)
+- rttcs+p1 step 2 is like 3 studs away 
 """
 
 

@@ -2,6 +2,7 @@ import os
 import sqlite3
 import threading
 from contextlib import contextmanager, closing
+from collections.abc import Iterable
 from time import time
 from pathlib import Path
 
@@ -469,41 +470,67 @@ class Challenges:
         do_cmd('DELETE FROM challenges WHERE id=?', (challenge_id,), cur)
 
 
+    @staticmethod
+    def get_all_child_ids(parent_id: int, *, cur: sqlite3.Cursor | None = None) -> list[int]:
+        """Return every descendant challenge ID, including children of children."""
+        rows = do_cmd_fetchall(
+            """
+            WITH RECURSIVE descendants(id) AS (
+                SELECT child_id FROM challenge_relations WHERE parent_id = ?
+                UNION
+                SELECT relation.child_id FROM challenge_relations AS relation
+                JOIN descendants AS descendant ON relation.parent_id = descendant.id
+            ) SELECT id FROM descendants ORDER BY id
+            """, (parent_id,), cur)
+        return [row["id"] for row in rows]
+
+
+    @staticmethod
+    def get_all_implied_ids(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> list[int]:
+        rows = do_cmd_fetchall(
+            """
+            WITH RECURSIVE implied(id) AS (
+                SELECT ?
+                UNION
+                SELECT relation.child_id FROM challenge_relations AS relation
+                JOIN implied ON relation.parent_id = implied.id
+                UNION
+                SELECT challenge.upgrade_of_id FROM challenges AS challenge
+                JOIN implied ON challenge.id = implied.id WHERE challenge.upgrade_of_id IS NOT NULL
+            )
+            SELECT id FROM implied WHERE id != ? ORDER BY id
+            """,
+            (challenge_id, challenge_id),
+            cur,
+        )
+        return [row["id"] for row in rows]
+
+
 
 class ChallengeCompletionsTemp:
     @staticmethod
     def add(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> bool:
-        """Add a completion if absent. Return True if a row was inserted."""
-
         def execute(active_cur: sqlite3.Cursor) -> bool:
             Members.add_member(user_id, cur=active_cur)
             result = do_cmd(
-                """
-                INSERT INTO completions_temp(user_id, challenge_id)
-                VALUES(?, ?)
-                ON CONFLICT(user_id, challenge_id) DO NOTHING
-                """,
+                "INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
                 (user_id, challenge_id),
-                active_cur,
-            )
+                active_cur)
+            children = Challenges.get_all_child_ids(challenge_id, cur=active_cur)
+            for child in children:
+                do_cmd("INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
+                       (user_id, child),
+                       active_cur)
             return result.rowcount > 0
 
         if cur is not None:
             return execute(cur)
-
         with db_cursor() as new_cur:
             return execute(new_cur)
 
     @staticmethod
     def remove(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> bool:
-        result = do_cmd(
-            """
-            DELETE FROM completions_temp
-            WHERE user_id = ? AND challenge_id = ?
-            """,
-            (user_id, challenge_id),
-            cur,
-        )
+        result = do_cmd("DELETE FROM completions_temp WHERE user_id = ? AND challenge_id = ?", (user_id, challenge_id), cur)
         return result.rowcount > 0
 
     @staticmethod
@@ -583,13 +610,64 @@ class ChallengeCompletionsTemp:
         )
         return [dict(row) for row in rows]
 
-    # @staticmethod
-    # def clear_for_user(user_id: int, *, cur: sqlite3.Cursor | None = None) -> int:
-    #     return do_cmd("DELETE FROM completions_temp WHERE user_id = ?", (user_id,), cur).rowcount
 
-    # @staticmethod
-    # def clear_for_challenge(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> int:
-    #     return do_cmd("DELETE FROM completions_temp WHERE challenge_id = ?", (challenge_id,), cur).rowcount
+    @staticmethod
+    def get_user_points_bulk(user_ids: Iterable[int] | None = None, *, cur: sqlite3.Cursor | None = None) -> dict[int, int]:
+        """Return user_id -> total points for all users or the requested users."""
+        query = """SELECT completion.user_id, COALESCE(SUM(challenge.points), 0) FROM completions_temp AS completion
+            JOIN challenges AS challenge ON challenge.id = completion.challenge_id"""
+        parameters: tuple[int, ...] = ()
+
+        if user_ids is not None:
+            parameters = tuple(set(user_ids))
+            if not parameters:
+                return {}
+            query += f" WHERE completion.user_id IN ({', '.join('?' for _ in parameters)})"
+
+        query += " GROUP BY completion.user_id"
+        return {row[0]: row[1] for row in do_cmd_fetchall(query, parameters, cur)}
+
+
+    @staticmethod
+    def get_user_points(user: int, *, cur: sqlite3.Cursor | None = None) -> int:
+        return ChallengeCompletionsTemp.get_user_points_bulk((user,), cur=cur).get(user, 0)
+
+
+    @staticmethod
+    def get_user_points_with_regression_bulk(user_ids: Iterable[int] | None = None, *, cur: sqlite3.Cursor | None = None) -> dict[int, int]:
+        parameters: tuple[int, ...] = ()
+        user_filter = ""
+
+        if user_ids is not None:
+            parameters = tuple(set(user_ids))
+            if not parameters:
+                return {}
+            user_filter = f" WHERE user_id IN ({', '.join('?' for _ in parameters)})"
+
+        rows = do_cmd_fetchall(f"""
+            WITH RECURSIVE completed AS (
+                SELECT user_id, challenge_id FROM completions_temp{user_filter}),
+            ancestors(user_id, completion_id, ancestor_id) AS (
+                SELECT completed.user_id, completed.challenge_id, challenge.upgrade_of_id FROM completed
+                JOIN challenges AS challenge ON challenge.id = completed.challenge_id
+                WHERE challenge.upgrade_of_id IS NOT NULL
+                UNION
+                SELECT ancestors.user_id, ancestors.completion_id, challenge.upgrade_of_id FROM ancestors
+                JOIN challenges AS challenge ON challenge.id = ancestors.ancestor_id
+                WHERE challenge.upgrade_of_id IS NOT NULL)
+            SELECT completed.user_id, COALESCE(SUM(challenge.points), 0) FROM completed
+            JOIN challenges AS challenge ON challenge.id = completed.challenge_id
+            WHERE NOT EXISTS (SELECT 1 FROM ancestors WHERE ancestors.user_id = completed.user_id AND ancestors.ancestor_id = completed.challenge_id)
+            GROUP BY completed.user_id
+            """, parameters, cur)
+
+        return {row[0]: row[1] for row in rows}
+
+
+    @staticmethod
+    def get_user_points_with_regression(user: int, *, cur: sqlite3.Cursor | None = None) -> int:
+        return ChallengeCompletionsTemp.get_user_points_with_regression_bulk((user,), cur=cur).get(user, 0)
+
 
     @staticmethod
     def mark_first(user, challenge, *, cur: sqlite3.Cursor | None = None):
