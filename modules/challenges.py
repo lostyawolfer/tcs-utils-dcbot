@@ -459,7 +459,7 @@ def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrade
     return "\n".join(lines)
 
 def _find_challenge_role(guild: discord.Guild, challenge: dict) -> discord.Role | None:
-    role_pattern = rf"{re.escape(challenge['name'])}\s*/\+?\d+/"
+    role_pattern = rf"{re.escape(challenge['name'])}\s*/\+?\d+/💠?"
     return next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
 
 
