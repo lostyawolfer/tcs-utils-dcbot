@@ -1348,7 +1348,7 @@ class ChallengesCog(commands.Cog):
 
                 relations.add((parent_id, child_id))
 
-            Challenges.replace_role_relations(relations, cur=cur)
+            Challenges.replace_relations(relations, cur=cur)
 
         return await ctx.send(
             f"imported **{len(relations)}** challenge relations from {channel.mention}; "
