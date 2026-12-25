@@ -1346,7 +1346,7 @@ class ChallengesCog(commands.Cog):
                     ignored_upgrades += 1
                     continue
 
-                relations.add((parent_id, child_id))
+                relations.add((child_id, parent_id))
 
             Challenges.replace_relations(relations, cur=cur)
 

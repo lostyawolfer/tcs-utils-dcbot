@@ -159,9 +159,6 @@ def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
         icon = emoji.require(guild, difficulty.emoji_name)
         name = difficulty.label
 
-        if difficulty.index == 8:
-            display_points = "24+"
-
     point_label = "pt" if display_points == 1 else "pts"
     line = f"-# {icon} {display_points}{point_label} **{name}**"
 

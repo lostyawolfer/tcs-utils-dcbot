@@ -514,7 +514,6 @@ class Challenges:
 
     @staticmethod
     def get_direct_parents(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> list[dict]:
-        """Return immediate inheritance parents without recursive expansion."""
         rows = do_cmd_fetchall(
             """
             SELECT parent.* FROM challenge_relations AS relation
