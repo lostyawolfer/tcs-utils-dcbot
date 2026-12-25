@@ -19,6 +19,20 @@ log = logging.getLogger(__name__)
 
 
 
+def _parse_role_relation_mentions(content: str) -> list[tuple[int, int]]:
+    relations: list[tuple[int, int]] = []
+    current_parent: int | None = None
+
+    for line in content.splitlines():
+        if match := re.match(r"^- <@&(\d+)>\s*$", line):
+            current_parent = int(match.group(1))
+        elif match := re.match(r"^\s+- <@&(\d+)>\s*$", line):
+            if current_parent is not None:
+                relations.append((current_parent, int(match.group(1))))
+        elif line.strip():
+            current_parent = None
+
+    return relations
 
 def parse_challenge_rules(rules: str) -> dict[str, int]:
     _rule_emoji_pattern = re.compile(r"<:([A-Za-z0-9_]+):(\d+)>")
@@ -1256,6 +1270,91 @@ class ChallengesCog(commands.Cog):
     async def sync_all(self, ctx: commands.Context):
         await challenges.sync_all_linked_challenges(self.bot)
         return await ctx.send('done')
+
+    @commands.command(aliases=["import_relations", "import_inheritances"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def import_role_relations(
+            self,
+            ctx: commands.Context,
+            channel: discord.TextChannel,
+    ):
+        """Import challenge inheritance from a role-relations channel."""
+        if channel.guild.id != ctx.guild.id:
+            return await ctx.send("that channel is not in this server")
+
+        try:
+            role_pairs = [
+                pair
+                async for message in channel.history(limit=None, oldest_first=True)
+                for pair in _parse_role_relation_mentions(message.content)
+            ]
+        except (discord.Forbidden, discord.HTTPException) as error:
+            return await ctx.send(f"could not read that channel: {error}")
+
+        with database.controller.db_cursor() as cur:
+            challenges_by_name = {
+                challenge["name"].casefold(): challenge
+                for challenge in Challenges.get_all(cur=cur)
+            }
+            challenges_by_id = {
+                challenge["id"]: challenge
+                for challenge in challenges_by_name.values()
+            }
+            challenge_id_by_role: dict[int, int | None] = {}
+
+            for role_id in {role_id for pair in role_pairs for role_id in pair}:
+                role = ctx.guild.get_role(role_id)
+                if role is None:
+                    return await ctx.send(
+                        f"import failed; nothing was saved: could not find role `{role_id}`"
+                    )
+
+                role_info = parse_challenge_role(role)
+                if role_info is None:
+                    # The relations channel may also contain unrelated roles.
+                    challenge_id_by_role[role_id] = None
+                    continue
+
+                challenge = challenges_by_name.get(role_info["name"].casefold())
+                if challenge is None:
+                    return await ctx.send(
+                        f"import failed; nothing was saved: role `{role.name}` "
+                        "does not match a challenge in the database",
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
+
+                challenge_id_by_role[role_id] = challenge["id"]
+
+            relations: set[tuple[int, int]] = set()
+            ignored_upgrades = 0
+            ignored_non_challenges = 0
+
+            for parent_role_id, child_role_id in role_pairs:
+                parent_id = challenge_id_by_role[parent_role_id]
+                child_id = challenge_id_by_role[child_role_id]
+
+                if parent_id is None or child_id is None:
+                    ignored_non_challenges += 1
+                    continue
+
+                if parent_id == child_id:
+                    continue
+
+                parent = challenges_by_id[parent_id]
+                if parent.get("upgrade_of_id") == child_id:
+                    ignored_upgrades += 1
+                    continue
+
+                relations.add((parent_id, child_id))
+
+            Challenges.replace_role_relations(relations, cur=cur)
+
+        return await ctx.send(
+            f"imported **{len(relations)}** challenge relations from {channel.mention}; "
+            f"ignored **{ignored_upgrades}** upgrade relations and "
+            f"**{ignored_non_challenges}** non-challenge relations"
+        )
 
 
 async def setup(bot: commands.Bot):

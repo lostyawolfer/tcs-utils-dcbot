@@ -505,6 +505,25 @@ class Challenges:
         )
         return [row["id"] for row in rows]
 
+    @staticmethod
+    def replace_relations(relations: Collection[tuple[int, int]], *, cur: sqlite3.Cursor) -> None:
+        do_cmd("DELETE FROM challenge_relations", (), cur)
+
+        if relations:
+            cur.executemany("""INSERT INTO challenge_relations(parent_id, child_id) VALUES(?, ?)""", sorted(set(relations)))
+
+    @staticmethod
+    def get_direct_parents(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> list[dict]:
+        """Return immediate inheritance parents without recursive expansion."""
+        rows = do_cmd_fetchall(
+            """
+            SELECT parent.* FROM challenge_relations AS relation
+            JOIN challenges AS parent ON parent.id = relation.parent_id
+            WHERE relation.child_id = ?
+            ORDER BY parent.points DESC, parent.name COLLATE NOCASE, parent.id
+            """, (challenge_id,), cur)
+        return [dict(row) for row in rows]
+
 
 
 class ChallengeCompletionsTemp:

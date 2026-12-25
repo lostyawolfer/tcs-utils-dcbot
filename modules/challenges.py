@@ -153,9 +153,7 @@ def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
         name = "joke badge"
     elif challenge_type in (-1, -2):
         icon = emoji.require(guild, "difficulty_1_legacy")
-        name = (
-            "legacy badge" if challenge_type == -1 else "test challenge"
-        )
+        name = "legacy badge" if challenge_type == -1 else "test challenge"
     else:
         difficulty = difficulty_for_points(challenge["points"])
         icon = emoji.require(guild, difficulty.emoji_name)
@@ -167,10 +165,12 @@ def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
     point_label = "pt" if display_points == 1 else "pts"
     line = f"-# {icon} {display_points}{point_label} **{name}**"
 
-    upgrade_of_id = challenge.get("upgrade_of_id")
+    parents = Challenges.get_direct_parents(challenge["id"])
+    if parents:
+        labels = [_challenge_role_label(guild, parent) for parent in parents]
+        line += f" 〃 inherits {', '.join(labels)}"
 
     return line
-
 
 
 

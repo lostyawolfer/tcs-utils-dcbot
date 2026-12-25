@@ -9,9 +9,6 @@ from modules import config
 
 log = logging.getLogger(__name__)
 
-RELATIONS_CHANNEL_ID = config.RELATIONS_CHANNEL_ID
-_role_relations: dict[int, list[int]] = {}
-
 # Serialise RoleSession.commit() per member so concurrent contexts (e.g.
 # on_member_update firing while on_voice_state_update is mid-commit) don't
 # clobber each other on member.edit(roles=...). The dict grows unbounded for
@@ -35,48 +32,6 @@ def clear_hierarchy_cache(guild_id: int | None = None) -> None:
     else:
         _hierarchy_cache.pop(guild_id, None)
 
-
-# ── relation loading ────────────────────────────────────────────────────────
-
-
-def _parse_relations_from_text(content: str) -> dict[int, list[int]]:
-    relations: dict[int, list[int]] = {}
-    current_parent: int | None = None
-
-    for line in content.splitlines():
-        if m := re.match(r"^- <@&(\d+)>\s*$", line):
-            current_parent = int(m.group(1))
-            relations.setdefault(current_parent, [])
-        elif m := re.match(r"^\s+- <@&(\d+)>\s*$", line):
-            if current_parent is not None:
-                relations[current_parent].append(int(m.group(1)))
-        elif line.strip():
-            # Non-empty, non-bullet line → comment/header, reset context
-            current_parent = None
-
-    return relations
-
-
-async def load_role_relations(bot: discord.Client) -> None:
-    """
-    Reads the role-relations channel and caches the parsed graph.
-    Call once at startup (and again whenever you want to refresh).
-    """
-    global _role_relations
-    channel = bot.get_channel(RELATIONS_CHANNEL_ID)
-    if not channel:
-        return
-
-    combined: dict[int, list[int]] = {}
-    async for message in channel.history(limit=None):
-        for parent, children in _parse_relations_from_text(
-            message.content
-        ).items():
-            combined.setdefault(parent, []).extend(children)
-
-    _role_relations = combined
-    # Role topology may have shifted while we were offline; drop stale cache.
-    clear_hierarchy_cache()
 
 
 # ── internal helpers ────────────────────────────────────────────────────────
@@ -204,34 +159,6 @@ def _ensure_roles(current_roles: set, guild: discord.Guild) -> set:
     return current_roles
 
 
-def _apply_role_relations(
-    final_roles: set[discord.Role], guild: discord.Guild
-) -> set[discord.Role]:
-    """
-    Transitively expands final_roles using the cached relation graph:
-    for every parent role present, its child roles are added (recursively).
-    """
-    role_ids = {r.id for r in final_roles}
-    queue = list(role_ids)
-    visited: set[int] = set()
-
-    while queue:
-        r_id = queue.pop()
-        if r_id in visited:
-            continue
-        visited.add(r_id)
-
-        for child_id in _role_relations.get(r_id, []):
-            if child_id not in role_ids:
-                role = guild.get_role(child_id)
-                if role:
-                    final_roles.add(role)
-                    role_ids.add(child_id)
-                    queue.append(child_id)
-
-    return final_roles
-
-
 def _resolve_to_id(role_input) -> int | None:
     if isinstance(role_input, discord.Role):
         return role_input.id
@@ -305,7 +232,6 @@ class RoleSession:
             final_roles = self._build_final_roles(fresh_member)
 
             if not self.member.bot:
-                final_roles = _apply_role_relations(final_roles, self.guild)
                 final_roles = _ensure_roles(final_roles, self.guild)
                 final_roles = _fix_categories(final_roles, self.guild)
             else:
