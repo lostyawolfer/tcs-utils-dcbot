@@ -1298,11 +1298,7 @@ class ChallengesCog(commands.Cog):
     @commands.command(aliases=["import_relations", "import_inheritances"])
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def import_role_relations(
-            self,
-            ctx: commands.Context,
-            channel: discord.TextChannel,
-    ):
+    async def import_role_relations(self, ctx: commands.Context, channel: discord.TextChannel):
         """Import challenge inheritance from a role-relations channel."""
         if channel.guild.id != ctx.guild.id:
             return await ctx.send("that channel is not in this server")
@@ -1364,7 +1360,7 @@ class ChallengesCog(commands.Cog):
                     ignored_upgrades += 1
                     continue
 
-                relations.add((child_id, parent_id))
+                relations.add((parent_id, child_id))
 
             Challenges.replace_relations(relations, cur=cur)
 
