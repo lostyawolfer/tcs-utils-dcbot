@@ -26,26 +26,6 @@ DISPLAY_ROLES = {
 DISPLAY_NOT_TOP = config.roles["lb_display_not_top"]
 
 
-def parse_challenge_role(role: discord.Role) -> Optional[dict]:
-    """Parse a challenge role and extract information."""
-    if not role.name.startswith('🏆') and not role.name.startswith('💠'):
-        return None
-
-    pattern = r'^[🏆💠]([🟢⭐☄])\s+(.+?)\s+/\+(\d+)/$'
-    match = re.match(pattern, role.name)
-
-    if not match:
-        return None
-
-    tier_emoji, name, points = match.groups()
-    return {
-        'tier_emoji': tier_emoji,
-        'name': name,
-        'points': int(points),
-        'role': role.id
-    }
-
-
 def get_leaderboard(guild: discord.Guild) -> List[Tuple[discord.Member, int]]:
     points_by_user = ChallengeCompletionsTemp.get_user_points_bulk()
     leaderboard = [(member, points_by_user[member.id]) for member in guild.members if not member.bot and points_by_user.get(member.id, 0) > 0]
@@ -78,27 +58,6 @@ def get_member_rank(guild: discord.Guild, member: discord.Member) -> Optional[in
         if member in members:
             return rank
     return None
-
-
-def has_all_challenges(member: discord.Member, tiers: set[str]) -> bool:
-    """Check if member has all challenge roles for given tiers."""
-    all_required_roles = [
-        r for r in member.guild.roles
-        if parse_challenge_role(r)
-           and parse_challenge_role(r)["tier_emoji"] in tiers
-           and parse_challenge_role(r)["points"] > 0
-           and not r.name.startswith("💠")
-    ]
-
-    owned = {
-        r.id for r in member.roles
-        if parse_challenge_role(r)
-           and parse_challenge_role(r)["tier_emoji"] in tiers
-           and parse_challenge_role(r)["points"] > 0
-           and not r.name.startswith("💠")
-    }
-
-    return len(all_required_roles) > 0 and all(r.id in owned for r in all_required_roles)
 
 
 async def sync_leaderboard_roles(guild: discord.Guild, ranked_leaderboard: list):

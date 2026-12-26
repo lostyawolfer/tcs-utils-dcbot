@@ -534,11 +534,10 @@ class ChallengeCompletionsTemp:
                 "INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
                 (user_id, challenge_id),
                 active_cur)
-            children = Challenges.get_all_child_ids(challenge_id, cur=active_cur)
-            for child in children:
+            implied_ids = Challenges.get_all_implied_ids(challenge_id, cur=active_cur)
+            for implied_id in implied_ids:
                 do_cmd("INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
-                       (user_id, child),
-                       active_cur)
+                       (user_id, implied_id), active_cur)
             return result.rowcount > 0
 
         if cur is not None:
@@ -563,6 +562,34 @@ class ChallengeCompletionsTemp:
             cur,
         )
         return row is not None
+
+    @staticmethod
+    def ensure_all_implied(*, user_id: int | None = None, cur: sqlite3.Cursor | None = None) -> int:
+        user_filter = ""
+        parameters: tuple[int, ...] = ()
+
+        if user_id is not None:
+            user_filter = "WHERE user_id = ?"
+            parameters = (user_id,)
+
+        cmd = f"""
+            WITH RECURSIVE implied(user_id, challenge_id) AS (
+                SELECT user_id, challenge_id FROM completions_temp {user_filter}
+                UNION
+                SELECT implied.user_id, relation.child_id FROM implied
+                JOIN challenge_relations AS relation ON relation.parent_id = implied.challenge_id
+                UNION
+                SELECT implied.user_id, challenge.upgrade_of_id FROM implied
+                JOIN challenges AS challenge ON challenge.id = implied.challenge_id
+                WHERE challenge.upgrade_of_id IS NOT NULL
+            )
+            INSERT INTO completions_temp(user_id, challenge_id)
+            SELECT user_id, challenge_id FROM implied WHERE TRUE
+            ON CONFLICT(user_id, challenge_id) DO NOTHING
+        """
+
+        result = do_cmd(cmd, parameters, cur)
+        return result.rowcount
 
     @staticmethod
     def get_for_user(user_id: int, *, cur: sqlite3.Cursor | None = None) -> list[dict]:
@@ -611,21 +638,14 @@ class ChallengeCompletionsTemp:
         """Return all completions with their full challenge information."""
         rows = do_cmd_fetchall(
             """
-            SELECT
-                completion.id AS completion_id,
-                completion.user_id AS user_id,
-                challenge.*
-            FROM completions_temp AS completion
-            JOIN challenges AS challenge
-                ON challenge.id = completion.challenge_id
+            SELECT completion.id AS completion_id, completion.user_id AS user_id, challenge.* FROM completions_temp AS completion
+            JOIN challenges AS challenge ON challenge.id = completion.challenge_id
             ORDER BY
                 challenge.points DESC,
                 challenge.name COLLATE NOCASE,
                 completion.user_id
             """,
-            (),
-            cur,
-        )
+            (), cur)
         return [dict(row) for row in rows]
 
 

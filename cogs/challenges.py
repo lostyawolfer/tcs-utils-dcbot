@@ -1,3 +1,5 @@
+from typing import Optional
+
 import discord
 import database.controller
 import logging
@@ -9,7 +11,7 @@ from dataclasses import dataclass
 from discord.ext import commands
 from modules import challenges, general
 from modules.challenges import RNG_NAMES
-from modules.points import parse_challenge_role
+from modules.completions import add_completion, remove_completion, sync_all_milestones
 from sqlite3 import IntegrityError as SQLiteIntegrityError
 
 log = logging.getLogger(__name__)
@@ -292,6 +294,26 @@ async def _build_import_all_plans(guild: discord.Guild) -> tuple[list[_PendingIm
     return plans, message_cache
 
 
+def _parse_challenge_role(role: discord.Role) -> Optional[dict]:
+    """Parse a challenge role and extract information."""
+    if not role.name.startswith('🏆') and not role.name.startswith('💠'):
+        return None
+
+    pattern = r'^[🏆💠]([🟢⭐☄])\s+(.+?)\s+/\+(\d+)/$'
+    match = re.match(pattern, role.name)
+
+    if not match:
+        return None
+
+    tier_emoji, name, points = match.groups()
+    return {
+        'tier_emoji': tier_emoji,
+        'name': name,
+        'points': int(points),
+        'role': role.id
+    }
+
+
 def _import_role_completions(guild: discord.Guild, cur, extra_challenges: dict[str, int] | None = None) -> tuple[int, int, int]:
     challenges_by_name = {challenge["name"].casefold(): challenge["id"] for challenge in Challenges.get_all()}
     if extra_challenges is not None:
@@ -302,7 +324,7 @@ def _import_role_completions(guild: discord.Guild, cur, extra_challenges: dict[s
     matched_role_count = 0
 
     for role in guild.roles:
-        role_info = parse_challenge_role(role)
+        role_info = _parse_challenge_role(role)
         if role_info is None:
             continue
 
@@ -721,7 +743,6 @@ def _parse_imported_proofs(content: str, count: int) -> list[dict]:
         proofs.extend(proof.copy() for _ in range(section["size"]))
 
     return proofs
-
 
 def _parse_imported_special_notices(content: str, entries: list[_ImportedChallenge], guild: discord.Guild) -> list[str | None]:
     notices: list[str | None] = [None] * len(entries)
@@ -1223,15 +1244,13 @@ class ChallengesCog(commands.Cog):
         if challenge is None:
             return await ctx.send("challenge not found")
 
-        with controller.db_cursor() as cur:
-            for arg in args:
-                try:
-                    member = await commands.MemberConverter().convert(ctx, arg)
-                    ChallengeCompletionsTemp.add(member.id, challenge['id'], cur=cur)
-                except commands.MemberNotFound:
-                    return await ctx.send(f"couldn't find member: `{arg}`")
+        for arg in args:
+            try:
+                member = await commands.MemberConverter().convert(ctx, arg)
+                await add_completion(self.bot, ctx.guild, member.id, challenge)
+            except commands.MemberNotFound:
+                return await ctx.send(f"couldn't find member: `{arg}`")
 
-        await challenges.sync_linked_challenge(self.bot, challenge)
         return await ctx.send("done")
 
     @commands.command()
@@ -1242,15 +1261,13 @@ class ChallengesCog(commands.Cog):
         if challenge is None:
             return await ctx.send("challenge not found")
 
-        with controller.db_cursor() as cur:
-            for arg in args:
-                try:
-                    member = await commands.MemberConverter().convert(ctx, arg)
-                    ChallengeCompletionsTemp.remove(member.id, challenge['id'], cur=cur)
-                except commands.MemberNotFound:
-                    return await ctx.send(f"couldn't find member: `{arg}`")
+        for arg in args:
+            try:
+                member = await commands.MemberConverter().convert(ctx, arg)
+                await remove_completion(self.bot, ctx.guild, member.id, challenge)
+            except commands.MemberNotFound:
+                return await ctx.send(f"couldn't find member: `{arg}`")
 
-        await challenges.sync_linked_challenge(self.bot, challenge)
         return await ctx.send("done")
 
     @commands.command()
@@ -1300,14 +1317,8 @@ class ChallengesCog(commands.Cog):
             return await ctx.send(f"could not read that channel: {error}")
 
         with database.controller.db_cursor() as cur:
-            challenges_by_name = {
-                challenge["name"].casefold(): challenge
-                for challenge in Challenges.get_all(cur=cur)
-            }
-            challenges_by_id = {
-                challenge["id"]: challenge
-                for challenge in challenges_by_name.values()
-            }
+            challenges_by_name = {challenge["name"].casefold(): challenge for challenge in Challenges.get_all(cur=cur)}
+            challenges_by_id = {challenge["id"]: challenge for challenge in challenges_by_name.values()}
             challenge_id_by_role: dict[int, int | None] = {}
 
             for role_id in {role_id for pair in role_pairs for role_id in pair}:
@@ -1317,7 +1328,7 @@ class ChallengesCog(commands.Cog):
                         f"import failed; nothing was saved: could not find role `{role_id}`"
                     )
 
-                role_info = parse_challenge_role(role)
+                role_info = _parse_challenge_role(role)
                 if role_info is None:
                     # The relations channel may also contain unrelated roles.
                     challenge_id_by_role[role_id] = None

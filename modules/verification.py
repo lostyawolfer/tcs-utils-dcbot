@@ -10,11 +10,12 @@ from discord import AllowedMentions
 from discord.ext import tasks
 from discord.ui import View, Button, Select
 
+from database.controller import Challenges
+
 from modules import config
 from modules.bot_init import bot
-from modules.points import parse_challenge_role
-from modules.role_management import RoleSession
-from modules.challenges import get_challenge_emoji
+from modules.challenges import challenge_role_label, find_challenge, get_challenge_emoji
+from modules.completions import add_completion
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ def _init_state(thread_id: int, op_id: int) -> dict:
         "message_id": None,
         "state": "choose_category",
         "selected_category": None,
-        "selected_role_id": None,
+        "selected_challenge_id": None, ########################################################################################################################
         "menu_page": 0,
         "video_url": None,
         "video_ready": False,
@@ -110,59 +111,39 @@ def _clean_state(thread_id: int):
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
 
-def _get_challenge_roles(guild: discord.Guild, user_id: int):
-    official, custom, joke = [], [], []
-    for role in guild.roles:
-        info = parse_challenge_role(role)
-        if not info:
-            continue
-        if "Victory" in info["name"]:
-            continue
-        if (
-            "test" in info["name"].lower()
-            and user_id != 534097411048603648
-        ):  # lostya
-            continue
-        if info["points"] == 0:
-            if "Legacy" in info["name"]:
-                continue
-            joke.append(role)
-        elif role.name.startswith("\U0001f3c6"):
-            official.append(role)
-        elif role.name.startswith("\U0001f4a0"):
-            custom.append(role)
-    official.sort(
-        key=lambda r: (-(parse_challenge_role(r)["points"] or 0), r.name)
-    )
-    custom.sort(
-        key=lambda r: (-(parse_challenge_role(r)["points"] or 0), r.name)
-    )
-    joke.sort(key=lambda r: r.name)
-    return official, custom, joke
+def _get_challenge_choices(user_id: int):
+    choices = Challenges.get_verification_choices()
+    return choices["official"], choices["custom"], choices["joke"]
 
 
-def _challenge_role_mention(
-    guild: discord.Guild, role_id: Optional[int]
-) -> str:
-    """Return the mention for a challenge's pingable counterpart role."""
-    if not role_id:
-        return "???"
+def _challenges_for_category(user_id: int, category: str) -> list[dict]:
+    official, custom, joke = _get_challenge_choices(user_id)
+    return {"official": official, "custom": custom, "joke": joke}[category]
 
-    role = guild.get_role(role_id)
-    info = parse_challenge_role(role) if role else None
-    if info:
-        counterpart_name = f"{info['name']} /{info['points']}/"
-        counterpart = discord.utils.get(guild.roles, name=counterpart_name)
-        if counterpart:
-            return counterpart.mention
-        else:
-            counterpart_name = f"{info['name']} /{info['points']}/💠"
-            counterpart = discord.utils.get(guild.roles, name=counterpart_name)
-            if counterpart:
-                return counterpart.mention
 
-    # Fall back to the original role if the counterpart cannot be found.
-    return f"<@&{role_id}>"
+def _get_selected_challenge(guild: discord.Guild, state: dict) -> dict | None:
+    challenge_id = state.get("selected_challenge_id")
+    if challenge_id is not None:
+        return Challenges.get(challenge_id)
+
+    # One-time compatibility with sessions saved before the database migration.
+    role_id = state.get("selected_role_id")
+    role = guild.get_role(role_id) if role_id is not None else None
+    if role is None:
+        return None
+
+    challenge = find_challenge(guild, role.name)
+    if challenge is not None:
+        state["selected_challenge_id"] = challenge["id"]
+        state.pop("selected_role_id", None)
+        _save_state()
+
+    return challenge
+
+
+def _challenge_role_mention(guild: discord.Guild, state: dict) -> str:
+    challenge = _get_selected_challenge(guild, state)
+    return challenge_role_label(guild, challenge) if challenge is not None else "???"
 
 
 def _verifiers_for_points(points: int) -> int:
@@ -275,17 +256,10 @@ def _next_5min_interval() -> int:
 
 def _build_challenge_message(state: dict, guild: discord.Guild) -> str:
     VM = config.verification_messages
-    role_id = state.get("selected_role_id")
+    challenge = _get_selected_challenge(guild, state)
     op_id = state.get("op_id")
-    role = guild.get_role(role_id) if role_id else None
-    info = parse_challenge_role(role) if role else None
-    name = info["name"] if info else "???"
-
-    challenge_emoji = (
-        get_challenge_emoji(guild, info["name"], info["points"])
-        if info
-        else None
-    )
+    name = challenge["name"] if challenge is not None else "???"
+    challenge_emoji = get_challenge_emoji(guild, challenge["name"], challenge["points"]) if challenge is not None else None
     header_emoji = f"{challenge_emoji} " if challenge_emoji else ""
     op_mention = f"<@{op_id}>"
     st = state.get("state", "")
@@ -382,9 +356,7 @@ async def _do_verify(
     bot_msg: discord.Message,
 ):
     VM = config.verification_messages
-    role_mention = _challenge_role_mention(
-        thread.guild, state.get("selected_role_id")
-    )
+    role_mention = _challenge_role_mention(thread.guild, state)
     if user_id not in state["verified_by"]:
         state["verified_by"].append(user_id)
     state["verifiers_done"] += 1
@@ -526,88 +498,44 @@ async def _enter_verification_phase(
     if not state.get("verifier_pinged"):
         state["verifier_pinged"] = True
         _save_state()
-        role = (
-            thread.guild.get_role(state["selected_role_id"])
-            if state.get("selected_role_id")
-            else None
-        )
-        info = parse_challenge_role(role) if role else None
-        name = info["name"] if info else "???"
-        await thread.send(
-            VM["verif_ping"].format(
-                name=name, VERIFIER_ROLE_ID=VERIFIER_ROLE_ID
-            )
-        )
+        challenge = _get_selected_challenge(thread.guild, state)
+        name = challenge["name"] if challenge is not None else "???"
+        await thread.send(VM["verif_ping"].format(name=name, VERIFIER_ROLE_ID=VERIFIER_ROLE_ID))
 
 
 from database.controller import ChallengeCompletionsTemp
 from .challenges import find_challenge, sync_linked_challenge
 
 
-async def _complete_verification(
-    thread: discord.Thread,
-    state: dict,
-    bot_msg: discord.Message = None,
-):
+async def _complete_verification(thread: discord.Thread, state: dict, bot_msg: discord.Message = None):
     VM = config.verification_messages
     state["state"] = "verified"
-    role_id = state["selected_role_id"]
+    state["state"] = "verified"
     op_id = state["op_id"]
+    challenge = _get_selected_challenge(thread.guild, state)
+    role_mention = challenge_role_label(thread.guild, challenge) if challenge is not None else "???"
+    name = challenge["name"] if challenge is not None else "???"
     _save_state()
     await _set_tags(thread, [TAG_VERIFIED])
-    member = thread.guild.get_member(op_id)
-    if member and role_id:
-        async with RoleSession(member) as rs:
-            rs.add(role_id)
 
-    role_mention = _challenge_role_mention(thread.guild, role_id)
-    challenge = find_challenge(bot_msg.guild, role_mention)
-    if challenge:
-        ChallengeCompletionsTemp.add(op_id, challenge["id"])
-        await sync_linked_challenge(bot, challenge)
+    if challenge is not None:
+        await add_completion(bot, thread.guild, op_id, challenge)
+
     last = state.get("last_verifier", "someone")
-    await thread.send(
-        VM["verif_done_thread"].format(
-            role_mention=role_mention, last=last
-        ),
-        allowed_mentions=_no_ping(),
-    )
+    await thread.send(VM["verif_done_thread"].format(role_mention=role_mention, last=last), allowed_mentions=_no_ping())
 
     if bot_msg:
         try:
-            role = thread.guild.get_role(role_id) if role_id else None
-            info = parse_challenge_role(role) if role else None
-            name = info["name"] if info else "???"
-            op_mention = f"<@{op_id}>"
-            final_lines = [
-                VM["verif_done_bot"].format(role_mention=role_mention),
-                VM["msg_header_body"].format(
-                    op_mention=op_mention, name=name
-                ),
-            ]
+            final_lines = [VM["verif_done_bot"].format(role_mention=role_mention), VM["msg_header_body"].format(op_mention=f"<@{op_id}>", name=name)]
             if state.get("video_url"):
-                final_lines.append(
-                    VM["msg_url_line"].format(url=state["video_url"])
-                )
+                final_lines.append(VM["msg_url_line"].format(url=state["video_url"]))
             verified_by = state.get("verified_by", [])
             if verified_by:
-                verifier_mentions = ", ".join(
-                    f"<@{uid}>" for uid in verified_by
-                )
-                final_lines.append(
-                    VM["msg_body_verified_by"].format(
-                        verifiers=verifier_mentions
-                    )
-                )
-            await bot_msg.edit(
-                content="\n".join(final_lines),
-                view=None,
-                allowed_mentions=AllowedMentions.none(),
-            )
+                verifier_mentions = ", ".join(f"<@{uid}>" for uid in verified_by)
+                final_lines.append(VM["msg_body_verified_by"].format(verifiers=verifier_mentions))
+            await bot_msg.edit(content="\n".join(final_lines), view=None, allowed_mentions=AllowedMentions.none())
         except discord.HTTPException:
-            log.warning(
-                "verification: HTTP error swallowed", exc_info=True
-            )
+            log.warning("verification: HTTP error swallowed", exc_info=True)
 
     await thread.edit(archived=True, locked=True)
     _clean_state(thread.id)
@@ -702,17 +630,8 @@ class ChallengeCategoryView(View):
         state["menu_page"] = 0
         state["state"] = "choose_challenge"
         _save_state()
-        official, custom, joke = _get_challenge_roles(
-            interaction.guild, interaction.user.id
-        )
-        roles = {
-            "official": official,
-            "custom": custom,
-            "joke": joke,
-        }[category]
-        view = ChallengeMenuView(
-            category, roles, 0, interaction.guild
-        )
+        challenges = _challenges_for_category(interaction.user.id, category)
+        view = ChallengeMenuView(category, challenges, 0, interaction.guild)
         await interaction.response.edit_message(
             content=VM["flow_pick_challenge"], view=view
         )
@@ -808,17 +727,10 @@ class ReopenView(View):
 
 
 class ChallengeMenuView(View):
-    def __init__(
-        self,
-        category: str,
-        roles: list[discord.Role],
-        page: int = 0,
-        guild: discord.Guild = None,
-        per_page: int = 25,
-    ):
+    def __init__(self, category: str, challenges: list[dict], page: int = 0, guild: discord.Guild = None, per_page: int = 25):
         super().__init__(timeout=None)
         self.category = category
-        self.roles = roles
+        self.challenges = challenges
         self.page = page
         self.per_page = per_page
         self.guild = guild
@@ -829,53 +741,27 @@ class ChallengeMenuView(View):
             ("joke", VM["btn_tab_joke"], "v:tab:joke"),
         ]:
             disabled = cat == category
-            btn = Button(
-                label=label,
-                style=discord.ButtonStyle.secondary,
-                disabled=disabled,
-                custom_id=cid,
-                row=0,
-            )
+            btn = Button(label=label, style=discord.ButtonStyle.secondary, disabled=disabled, custom_id=cid, row=0)
             btn.callback = self._make_tab_cb(cat)
             self.add_item(btn)
 
         start = page * per_page
-        page_roles = roles[start : start + per_page]
+        page_challenges = challenges[start:start + per_page]
         options = []
-        for role in page_roles:
-            info = parse_challenge_role(role)
-            if not info:
-                continue
-            label = (
-                (info["name"][:97] + "...")
-                if len(info["name"]) > 100
-                else info["name"]
-            )
-            icon = (
-                get_challenge_emoji(guild, info["name"], info["points"])
-                if guild
-                else None
-            )
-            options.append(
-                discord.SelectOption(
-                    label=label, value=str(role.id), emoji=icon
-                )
-            )
+
+        for challenge in page_challenges:
+            label = challenge["name"][:97] + "..." if len(challenge["name"]) > 100 else challenge["name"]
+            icon = get_challenge_emoji(guild, challenge["name"], challenge["points"]) if guild else None
+            options.append(discord.SelectOption(label=label, value=str(challenge["id"]), emoji=icon))
+
         if not options:
-            options.append(
-                discord.SelectOption(
-                    label=VM["no_challenges"], value="none"
-                )
-            )
-        select = Select(
-            placeholder=VM["select_placeholder"],
-            options=options,
-            custom_id="v:menu",
-        )
+            options.append(discord.SelectOption(label=VM["no_challenges"], value="none"))
+
+        select = Select(placeholder=VM["select_placeholder"], options=options, custom_id="v:menu")
         select.callback = self._on_select
         self.add_item(select)
 
-        total_pages = max(1, -(-len(roles) // per_page))
+        total_pages = max(1, -(-len(challenges) // per_page))
         if total_pages > 1:
             prev_b = Button(
                 label=VM["btn_prev"],
@@ -900,27 +786,13 @@ class ChallengeMenuView(View):
         async def cb(interaction: discord.Interaction):
             state = _get_state(interaction.channel_id)
             if interaction.user.id != state["op_id"]:
-                await interaction.response.send_message(
-                    VM["err_not_op"], ephemeral=True
-                )
+                await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
                 return
-            official, custom, joke = _get_challenge_roles(
-                interaction.guild, interaction.user.id
-            )
-            roles = {
-                "official": official,
-                "custom": custom,
-                "joke": joke,
-            }[category]
+            challenges = _challenges_for_category(interaction.user.id, category)
             state["selected_category"] = category
             state["menu_page"] = 0
             _save_state()
-            await interaction.response.edit_message(
-                content=VM["flow_pick_challenge"],
-                view=ChallengeMenuView(
-                    category, roles, 0, interaction.guild
-                ),
-            )
+            await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=ChallengeMenuView(category, challenges, 0, interaction.guild))
 
         return cb
 
@@ -928,91 +800,61 @@ class ChallengeMenuView(View):
         async def cb(interaction: discord.Interaction):
             state = _get_state(interaction.channel_id)
             if interaction.user.id != state["op_id"]:
-                await interaction.response.send_message(
-                    VM["err_not_op"], ephemeral=True
-                )
+                await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
                 return
-            official, custom, joke = _get_challenge_roles(
-                interaction.guild, interaction.user.id
-            )
             cat = state.get("selected_category", "official")
-            roles = {
-                "official": official,
-                "custom": custom,
-                "joke": joke,
-            }[cat]
+            challenges = _challenges_for_category(interaction.user.id, cat)
             new_page = state["menu_page"] + delta
             state["menu_page"] = new_page
             _save_state()
-            await interaction.response.edit_message(
-                content=VM["flow_pick_challenge"],
-                view=ChallengeMenuView(
-                    cat, roles, new_page, interaction.guild
-                ),
-            )
+            await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=ChallengeMenuView(cat, challenges, new_page, interaction.guild))
 
         return cb
 
     async def _on_select(self, interaction: discord.Interaction):
         state = _get_state(interaction.channel_id)
         if interaction.user.id != state["op_id"]:
-            await interaction.response.send_message(
-                VM["err_not_op"], ephemeral=True
-            )
+            await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
             return
-        val = interaction.data["values"][0]
-        if val == "none":
+
+        value = interaction.data["values"][0]
+        if value == "none":
             await interaction.response.defer()
             return
-        role_id = int(val)
-        role = interaction.guild.get_role(role_id)
-        if not role:
-            await interaction.response.send_message(
-                VM["err_role_not_found"], ephemeral=True
-            )
+
+        challenge = Challenges.get(int(value))
+        if challenge is None or challenge["is_unobtainable"]:
+            await interaction.response.send_message(VM["err_invalid_challenge"], ephemeral=True)
             return
-        info = parse_challenge_role(role)
-        if not info:
-            await interaction.response.send_message(
-                VM["err_invalid_challenge"], ephemeral=True
-            )
-            return
-        state["selected_role_id"] = role_id
+
+        state["selected_challenge_id"] = challenge["id"]
+        state.pop("selected_role_id", None)
         if not state.get("verifiers_needed"):
-            state["verifiers_needed"] = _verifiers_for_points(
-                info["points"]
-            )
+            state["verifiers_needed"] = _verifiers_for_points(challenge["points"])
         state["state"] = "challenge_selected"
         _save_state()
+
         thread = interaction.channel
         if isinstance(thread, discord.Thread):
             op = thread.guild.get_member(state["op_id"])
-            op_name = (
-                op.display_name if op else f"user-{state['op_id']}"
-            )
-            new_name = f"{info['name']} by {op_name}"[:100]
-            if info and info["points"] == 0:
+            op_name = op.display_name if op else f"user-{state['op_id']}"
+            new_name = f"{challenge['name']} by {op_name}"[:100]
+            if challenge["points"] == 0:
                 new_name = f"[JOKE BADGE] {new_name}"
             try:
                 await thread.edit(name=new_name)
             except discord.HTTPException:
-                log.warning(
-                    "verification: HTTP error swallowed", exc_info=True
-                )
-        content = _build_challenge_message(state, interaction.guild)
-        view = ChallengeConfirmView()
-        await interaction.response.edit_message(
-            content=content, view=view, allowed_mentions=_no_ping()
-        )
+                log.warning("verification: HTTP error swallowed", exc_info=True)
+
+        await interaction.response.edit_message(content=_build_challenge_message(state, interaction.guild), view=ChallengeConfirmView(), allowed_mentions=_no_ping())
+
         if isinstance(thread, discord.Thread):
             try:
                 starter = await thread.fetch_message(thread.id)
             except discord.HTTPException:
                 starter = None
             if starter:
-                await _handle_video_check(
-                    starter, thread, state, interaction.message
-                )
+                await _handle_video_check(starter, thread, state, interaction.message)
 
 
 class ChallengeConfirmView(View):
@@ -1051,30 +893,17 @@ class ChallengeConfirmView(View):
     async def _on_change(self, interaction: discord.Interaction):
         state = _get_state(interaction.channel_id)
         if interaction.user.id != state["op_id"]:
-            await interaction.response.send_message(
-                VM["err_not_op"], ephemeral=True
-            )
+            await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
             return
         if state.get("verifiers_done", 0) > 0:
-            await interaction.response.send_message(
-                VM["err_cant_change"], ephemeral=True
-            )
+            await interaction.response.send_message(VM["err_cant_change"], ephemeral=True)
             return
-        official, custom, joke = _get_challenge_roles(
-            interaction.guild, interaction.user.id
-        )
         cat = state.get("selected_category", "official")
-        roles = {
-            "official": official,
-            "custom": custom,
-            "joke": joke,
-        }[cat]
+        challenges = _challenges_for_category(interaction.user.id, cat)
         state["state"] = "choose_challenge"
         _save_state()
-        view = ChallengeMenuView(cat, roles, 0, interaction.guild)
-        await interaction.response.edit_message(
-            content=VM["flow_pick_challenge"], view=view
-        )
+        view = ChallengeMenuView(cat, challenges, 0, interaction.guild)
+        await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=view)
 
 
 class NoFootageView(View):
@@ -1379,50 +1208,31 @@ class VerificationView(View):
     async def _on_change(self, interaction: discord.Interaction):
         state = _get_state(interaction.channel_id)
         if interaction.user.id != state["op_id"]:
-            await interaction.response.send_message(
-                VM["err_not_op"], ephemeral=True
-            )
+            await interaction.response.send_message(VM["err_not_op"], ephemeral=True)
             return
         if state.get("verifiers_done", 0) > 0:
-            await interaction.response.send_message(
-                VM["err_cant_change"], ephemeral=True
-            )
+            await interaction.response.send_message(VM["err_cant_change"], ephemeral=True)
             return
-        official, custom, joke = _get_challenge_roles(
-            interaction.guild, interaction.user.id
-        )
         cat = state.get("selected_category", "official")
-        roles = {
-            "official": official,
-            "custom": custom,
-            "joke": joke,
-        }[cat]
+        challenges = _challenges_for_category(interaction.user.id, cat)
         state["state"] = "choose_challenge"
         _save_state()
-        view = ChallengeMenuView(cat, roles, 0, interaction.guild)
-        await interaction.response.edit_message(
-            content=VM["flow_pick_challenge"], view=view
-        )
+        view = ChallengeMenuView(cat, challenges, 0, interaction.guild)
+        await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=view)
 
 
 class ReportConfirmView(View):
     def __init__(self):
         super().__init__()
 
-    @discord.ui.button(
-        label=VM["btn_escalate"], style=discord.ButtonStyle.danger
-    )
-    async def confirm_btn(
-        self, interaction: discord.Interaction, button: Button
-    ):
+    @discord.ui.button(label=VM["btn_escalate"], style=discord.ButtonStyle.danger)
+    async def confirm_btn(self, interaction: discord.Interaction, button: Button):
         state = _get_state(interaction.channel_id)
         state["state"] = "reported"
         _save_state()
         thread = interaction.channel
         await _set_tags(thread, [TAG_REPORTED])
-        role_mention = _challenge_role_mention(
-            interaction.guild, state.get("selected_role_id")
-        )
+        role_mention = _challenge_role_mention(interaction.guild, state)
         content = _build_challenge_message(state, interaction.guild)
         await interaction.response.edit_message(
             content=VM["report_escalated"], view=None
@@ -1666,9 +1476,7 @@ class ManualModeView(View):
             return
         state = _get_state(interaction.channel_id)
         thread = interaction.channel
-        role_mention = _challenge_role_mention(
-            interaction.guild, state.get("selected_role_id")
-        )
+        role_mention = _challenge_role_mention(interaction.guild, state)
         await interaction.response.edit_message(
             content=VM["verif_done_bot"].format(
                 role_mention=role_mention
@@ -1809,6 +1617,8 @@ async def restore_sessions(client: discord.Client):
     guild = client.get_guild(config.TARGET_GUILD)
     if not guild:
         return
+    for state in _state.values():
+        _get_selected_challenge(guild, state)
 
     for key, s in list(_state.items()):
         if s.get("state") in ("verified",):

@@ -19,17 +19,11 @@ import discord
 from discord import VoiceChannel
 from discord.ext import commands
 
-from modules import activity, badges, config, general
+from modules import activity, badge_wardrobe, config, general
 from modules.config import TARGET_GUILD
-from modules.points import (
-    get_member_rank,
-    has_all_challenges,
-    parse_challenge_role,
-    update_leaderboard_message,
-)
 from modules.role_management import RoleSession
 
-from database.controller import Members as DBMembers, ChallengeCompletionsTemp
+from database.controller import Members as DBMembers
 
 log = logging.getLogger(__name__)
 
@@ -87,83 +81,6 @@ class ServerEventsCog(commands.Cog):
                 after_roles = set(after.roles)
                 added_roles = after_roles - before_roles
                 removed_roles = before_roles - after_roles
-
-                # track old rank before any leaderboard update
-                old_rank = get_member_rank(after.guild, before)
-                challenge_changed = False
-
-                log_thread = after.guild.get_thread(config.channels['challenge_log_thread'])
-
-                for role in added_roles:
-                    role_info = parse_challenge_role(role)
-                    if role_info:
-                        challenge_changed = True
-
-                        emoji = badges.get_challenge_emoji(
-                            after.guild, role_info['name'], role_info['points']
-                        )
-                        announce = 'completed a custom challenge' if not role.name.startswith('🏆') else 'completed'
-                        await general.send(
-                            f'{emoji} {after.mention} {announce} **{role_info["name"]}** ({role_info["points"]} pts)')
-
-                        new_rank = get_member_rank(after.guild, after)
-                        current_pts = ChallengeCompletionsTemp.get_user_points(after.id)
-                        log_msg = (
-                            f"{emoji} {after.mention} got **{role_info['name']}** [`"
-                            f"+{role_info['points']} pts`] - `{current_pts} pts` total; #{new_rank} on leaderboard"
-                        )
-                        if log_thread:
-                            await log_thread.send(log_msg, allowed_mentions=discord.AllowedMentions.none())
-
-                for role in removed_roles:
-                    role_info = parse_challenge_role(role)
-                    if role_info:
-                        challenge_changed = True
-                        if old_rank is None:
-                            old_rank = get_member_rank(after.guild, after)
-
-                        announce = '(custom challenge) ' if not role.name.startswith('🏆') else ''
-                        await general.send(
-                            f'<:no:1454950318042255410> {after.mention}\'s **{role_info["name"]}** {announce}completion was taken')
-
-                        new_rank = get_member_rank(after.guild, after)
-                        current_pts = ChallengeCompletionsTemp.get_user_points(after.id)
-                        log_msg = (
-                            f"<:no:1454950318042255410> {after.mention}'s completion of **{role_info['name']}** was revoked [`"
-                            f"-{role_info['points']} pts`] - `{current_pts} pts` total; #{new_rank} on leaderboard"
-                        )
-                        if log_thread:
-                            await log_thread.send(log_msg, allowed_mentions=discord.AllowedMentions.none())
-
-                # update leaderboard and check for rank changes
-                if challenge_changed:
-                    await update_leaderboard_message(self.bot, after.guild)
-                    new_rank = get_member_rank(after.guild, after)
-
-                    # if old_rank != new_rank and new_rank is not None:
-                    #     emoji = LB_EMOJI.get(new_rank, "🏆")
-                    #     await general.send(
-                    #         f"{emoji} {after.mention}'s leaderboard position is now **#{new_rank}**!"
-                    #     )
-
-                # check completion roles
-                had_all_base = after.guild.get_role(config.roles["completion_all_base"]) in after_roles
-                has_all_base = has_all_challenges(after, {"🟢"})
-
-                if has_all_base and not had_all_base:
-                    rs.add(config.roles["completion_all_base"])
-                    await general.send(
-                        f"{config.emoji['star_completion']} {after.mention} beat **all base challenges**!"
-                    )
-
-                had_all_ultimate = after.guild.get_role(config.roles["completion_all_ultimate"]) in after_roles
-                has_all_ultimate = has_all_challenges(after, {"🟢", "⭐", "☄"})
-
-                if has_all_ultimate and not had_all_ultimate:
-                    rs.add(config.roles["completion_all_ultimate"])
-                    await general.send(
-                        f"{config.emoji['star_pure_completion']} {after.mention} beat **all ultimate challenges**!"
-                    )
 
                 for role in added_roles:
                     if role.id == config.roles['mod']:

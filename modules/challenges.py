@@ -164,7 +164,7 @@ def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
 
     parents = Challenges.get_direct_parents(challenge["id"])
     if parents:
-        labels = [_challenge_role_label(guild, parent) for parent in parents]
+        labels = [challenge_role_label(guild, parent) for parent in parents]
         line += f" 〃 inherits {', '.join(labels)}"
 
     return line
@@ -285,7 +285,7 @@ def _format_legacy_badge_messages(guild: discord.Guild, challenge: dict) -> list
     base = _legacy_base_challenge(challenge)
     icon = challenge_icon(guild, challenge)
     original_name = challenge["description"].strip()
-    base_label = _challenge_role_label(guild, base)
+    base_label = challenge_role_label(guild, base)
 
     information = "\n".join([
         f"# {icon} {challenge['name']}",
@@ -463,7 +463,7 @@ def _find_challenge_role(guild: discord.Guild, challenge: dict) -> discord.Role 
     return next((candidate for candidate in guild.roles if re.fullmatch(role_pattern, candidate.name, flags=re.IGNORECASE)), None)
 
 
-def _challenge_role_label(guild: discord.Guild, challenge: dict) -> str:
+def challenge_role_label(guild: discord.Guild, challenge: dict) -> str:
     role = _find_challenge_role(guild, challenge)
     return role.mention if role is not None else f"**{challenge['name']}**"
 
@@ -490,7 +490,7 @@ def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
 
     for (singleplayer, multiplayer), grouped_challenges in groups.items():
         if show_names:
-            labels = [_challenge_role_label(guild, challenge) for challenge in grouped_challenges]
+            labels = [challenge_role_label(guild, challenge) for challenge in grouped_challenges]
             lines.append(f"- {', '.join(labels)}")
 
         lines.append(f"**singleplayer:** {singleplayer}")
@@ -523,7 +523,7 @@ def _format_special_notice_message(guild: discord.Guild, challenges: list[dict])
         if index:
             lines.append("-# ** **")
 
-        labels = [_challenge_role_label(guild, challenge) for challenge in grouped_challenges]
+        labels = [challenge_role_label(guild, challenge) for challenge in grouped_challenges]
         lines.append(f"# [[ {', '.join(labels)} ]]")
         lines.append(notice)
 

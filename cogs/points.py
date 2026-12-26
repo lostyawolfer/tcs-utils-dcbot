@@ -9,7 +9,7 @@ from discord.ext import commands
 from database.controller import ChallengeCompletionsTemp, Members
 from modules import general
 from modules.challenges import get_challenge_emoji
-from modules.points import get_ranked_leaderboard, parse_challenge_role
+from modules.points import get_ranked_leaderboard
 
 log = logging.getLogger(__name__)
 

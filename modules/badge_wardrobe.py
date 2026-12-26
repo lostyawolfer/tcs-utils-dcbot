@@ -1,7 +1,9 @@
 import discord
 from discord.ui import View, Select
 from modules.challenges import get_challenge_emoji
-from modules.points import parse_challenge_role, get_ranked_leaderboard, sync_leaderboard_roles
+from modules.points import get_ranked_leaderboard, sync_leaderboard_roles
+from database.controller import ChallengeCompletionsTemp, Challenges
+from modules.completions import get_official_milestones 
 from modules.role_management import RoleSession
 from modules import config
 
@@ -29,26 +31,37 @@ LEADERBOARD_DISPLAY_ROLES = {
 
 
 def get_owned_badge_roles(member: discord.Member):
-    guild = member.guild
-    roles_by_name = {r.name: r for r in guild.roles}
+    completed_ids = {challenge["id"] for challenge in ChallengeCompletionsTemp.get_for_user(member.id)}
+    owned_badges = set()
+    all_badges = set()
+    badge_points = {}
 
-    owned_badges = set()   # set[discord.Role]
-    all_badges = set()     # set[discord.Role]
-    badge_points: dict[int, int] = {}  # role_id -> points
-
-    for role in guild.roles:
-        info = parse_challenge_role(role)
-        if not info:
+    for challenge in Challenges.get_all():
+        badge = discord.utils.get(member.guild.roles, name=f"👁 {challenge['name']}")
+        if badge is None:
             continue
 
-        badge_name = f"👁 {info['name']}"
-        badge = roles_by_name.get(badge_name)
-        if badge:
-            all_badges.add(badge)
-            badge_points[badge.id] = info['points']
-            if role in member.roles:
-                owned_badges.add(badge)
+        all_badges.add(badge)
+        badge_points[badge.id] = challenge["points"]
 
+        if challenge["id"] in completed_ids:
+            owned_badges.add(badge)
+
+    has_base, has_all = get_official_milestones(member.id)
+    exceptions = (("👑⭐ beat all base challenges", "👁 challenge completion star", has_base), ("👑☄️ beat all ultimate challenges", "👁 pure challenge completion star", has_all))
+
+    for _, badge_name, unlocked in exceptions:
+        badge = discord.utils.get(member.guild.roles, name=badge_name)
+        if badge is None:
+            continue
+
+        all_badges.add(badge)
+        badge_points[badge.id] = 24
+
+        if unlocked:
+            owned_badges.add(badge)
+
+    return owned_badges, all_badges, badge_points
     # exceptions
     exceptions = {
         "👑⭐ beat all base challenges": "👁 challenge completion star",

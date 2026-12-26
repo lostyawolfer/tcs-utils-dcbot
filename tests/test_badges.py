@@ -1,7 +1,7 @@
-"""Unit tests for the pure helpers in modules/badges.py."""
+"""Unit tests for the pure helpers in modules/badge_wardrobe.py."""
 import pytest
 
-from modules.badges import DIFFICULTY_PLACEHOLDERS, points_to_difficulty
+from modules.badge_wardrobe import DIFFICULTY_PLACEHOLDERS, points_to_difficulty
 
 
 @pytest.mark.parametrize('points,expected_idx', [

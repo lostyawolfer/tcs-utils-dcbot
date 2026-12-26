@@ -13,18 +13,19 @@ from database.controller import custom_cmd as db_custom_cmd
 import discord
 from discord.ext import commands, tasks
 
-from modules import activity, badges, general, role_management, verification
+from modules import activity, badge_wardrobe, general, verification, config
+from modules.completions import sync_all_milestones
 from modules.emoji import load_app_emoji
 from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.9'
+VERSION = 'v6.2.10'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- rttcs+p1 step 2 is like 3 studs away 
+- rttcs+p1 step 2 is like 1 stud away 
 """
 
 
@@ -64,13 +65,15 @@ class CoreCog(commands.Cog):
         msg = await general.send(f':radio_button: bot connected... {VERSION}')
         await general.set_status('starting up...', status=discord.Status.idle)  # type: ignore
         await self.bot.wait_until_ready()
-        self.bot.add_view(badges.WardrobeOpenView())
+        self.bot.add_view(badge_wardrobe.WardrobeOpenView())
         await msg.edit(content=':radio_button: connecting to badge wardrobe...')
-        await badges.ensure_wardrobe_message(self.bot)
-        await msg.edit(content=':radio_button: syncing host ping reactions...')
-        await activity.sync_interested_reactions()
+        await badge_wardrobe.ensure_wardrobe_message(self.bot)
         await msg.edit(content=':radio_button: restoring verification sessions...')
         await verification.restore_sessions(self.bot)
+        await msg.edit(content=':radio_button: syncing milestones...')
+        guild = self.bot.get_guild(config.TARGET_GUILD)
+        if guild is not None:
+            await sync_all_milestones(guild)
         await msg.edit(content=f':green_circle: restart complete!{CHANGELOG}')
         await sync_all_linked_challenges(self.bot)
 
@@ -92,13 +95,6 @@ class CoreCog(commands.Cog):
             await ctx.send(f'something went wrong: ```{error}```')
 
     # ── commands ────────────────────────────────────────────────────────────
-
-    @commands.command()
-    @general.try_bot_perms
-    @general.has_perms('owner')
-    async def load_role_relations(self, ctx):
-        await role_management.load_role_relations(self.bot)
-        await ctx.message.add_reaction("✅")
 
     @commands.command()
     @general.try_bot_perms
