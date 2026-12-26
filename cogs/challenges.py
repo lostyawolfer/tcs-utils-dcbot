@@ -1271,6 +1271,13 @@ class ChallengesCog(commands.Cog):
         await challenges.sync_all_linked_challenges(self.bot)
         return await ctx.send('done')
 
+    @commands.command()
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def fix_inheritances(self, ctx: commands.Context):
+        added = ChallengeCompletionsTemp.ensure_all_implied()
+        return await ctx.send(f'done, added {added}')
+
     @commands.command(aliases=["import_relations", "import_inheritances"])
     @general.has_perms("owner")
     @general.try_bot_perms

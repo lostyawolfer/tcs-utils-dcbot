@@ -55,6 +55,7 @@ def _load_state() -> dict:
             _state = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         _state = {}
+        print('state not found, passing empty state')
     return _state
 
 
@@ -1301,11 +1302,13 @@ class VerificationView(View):
             )
             return
 
+        await interaction.response.defer()
+
         thread = interaction.channel
         try:
             bot_msg = await thread.fetch_message(state["message_id"])
         except discord.HTTPException:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 VM["err_no_bot_msg"], ephemeral=True
             )
             return
@@ -1821,8 +1824,9 @@ async def restore_sessions(client: discord.Client):
                     "verification: HTTP error swallowed", exc_info=True
                 )
             if not isinstance(thread, discord.Thread):
-                _state.pop(key, None)
-                _save_state()
+                print('one of the sessions\' thread not found')
+                #_state.pop(key, None)
+                #_save_state()
                 continue
 
     if any(
