@@ -119,7 +119,7 @@ def _get_challenge_choices(user_id: int):
 
 
 def _challenges_for_category(user_id: int, category: str) -> list[dict]:
-    return _get_challenge_choices(user_id, TARGET_GUILD)[category]
+    return _get_challenge_choices(user_id)[category]
 
 
 def _get_selected_challenge(guild: discord.Guild, state: dict) -> dict | None:
