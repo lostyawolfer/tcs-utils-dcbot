@@ -69,8 +69,6 @@ class CoreCog(commands.Cog):
         await badges.ensure_wardrobe_message(self.bot)
         await msg.edit(content=':radio_button: syncing host ping reactions...')
         await activity.sync_interested_reactions()
-        await msg.edit(content=':radio_button: fetching role relations...')
-        await role_management.load_role_relations(self.bot)
         await msg.edit(content=':radio_button: restoring verification sessions...')
         await verification.restore_sessions(self.bot)
         await msg.edit(content=f':green_circle: restart complete!{CHANGELOG}')
