@@ -3,7 +3,7 @@ import logging
 import re
 import time
 from typing import Optional
-
+from .config import TARGET_GUILD
 import aiohttp
 import discord
 from discord import AllowedMentions
@@ -113,12 +113,13 @@ def _clean_state(thread_id: int):
 
 def _get_challenge_choices(user_id: int):
     choices = Challenges.get_verification_choices()
-    return choices["official"], choices["custom"], choices["joke"]
+    if TARGET_GUILD is not None and user_id == TARGET_GUILD.owner_id:
+        choices["test"] = Challenges.get_all(challenge_types=(-2,), include_unobtainable=True)
+    return choices
 
 
 def _challenges_for_category(user_id: int, category: str) -> list[dict]:
-    official, custom, joke = _get_challenge_choices(user_id)
-    return {"official": official, "custom": custom, "joke": joke}[category]
+    return _get_challenge_choices(user_id, TARGET_GUILD)[category]
 
 
 def _get_selected_challenge(guild: discord.Guild, state: dict) -> dict | None:
@@ -617,9 +618,7 @@ class ChallengeCategoryView(View):
         state = _get_state(interaction.channel_id)
         return interaction.user.id == state["op_id"]
 
-    async def _handle_category(
-        self, interaction: discord.Interaction, category: str
-    ):
+    async def _handle_category(self, interaction: discord.Interaction, category: str):
         if not await self._is_op(interaction):
             await interaction.response.send_message(
                 VM["err_not_op"], ephemeral=True
@@ -631,7 +630,7 @@ class ChallengeCategoryView(View):
         state["state"] = "choose_challenge"
         _save_state()
         challenges = _challenges_for_category(interaction.user.id, category)
-        view = ChallengeMenuView(category, challenges, 0, interaction.guild)
+        view = ChallengeMenuView(category, challenges, 0, interaction.guild, user_id=interaction.user.id)
         await interaction.response.edit_message(
             content=VM["flow_pick_challenge"], view=view
         )
@@ -727,19 +726,24 @@ class ReopenView(View):
 
 
 class ChallengeMenuView(View):
-    def __init__(self, category: str, challenges: list[dict], page: int = 0, guild: discord.Guild = None, per_page: int = 25):
+    def __init__(self, category: str, challenges: list[dict], page: int = 0, guild: discord.Guild = None, per_page: int = 25, user_id: int | None = None):
         super().__init__(timeout=None)
         self.category = category
         self.challenges = challenges
         self.page = page
         self.per_page = per_page
         self.guild = guild
+        self.user_id = user_id
 
-        for cat, label, cid in [
+        tabs = [
             ("official", VM["btn_tab_official"], "v:tab:off"),
             ("custom", VM["btn_tab_custom"], "v:tab:cust"),
             ("joke", VM["btn_tab_joke"], "v:tab:joke"),
-        ]:
+        ]
+        if guild is not None and user_id == guild.owner_id:
+            tabs.append(("test", "test challenge", "v:tab:test"))
+
+        for cat, label, cid in tabs:
             disabled = cat == category
             btn = Button(label=label, style=discord.ButtonStyle.secondary, disabled=disabled, custom_id=cid, row=0)
             btn.callback = self._make_tab_cb(cat)
@@ -792,7 +796,7 @@ class ChallengeMenuView(View):
             state["selected_category"] = category
             state["menu_page"] = 0
             _save_state()
-            await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=ChallengeMenuView(category, challenges, 0, interaction.guild))
+            await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=ChallengeMenuView(category, challenges, 0, interaction.guild, user_id=interaction.user.id))
 
         return cb
 
@@ -807,7 +811,7 @@ class ChallengeMenuView(View):
             new_page = state["menu_page"] + delta
             state["menu_page"] = new_page
             _save_state()
-            await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=ChallengeMenuView(cat, challenges, new_page, interaction.guild))
+            await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=ChallengeMenuView(cat, challenges, new_page, interaction.guild, user_id=interaction.user.id))
 
         return cb
 
@@ -902,7 +906,7 @@ class ChallengeConfirmView(View):
         challenges = _challenges_for_category(interaction.user.id, cat)
         state["state"] = "choose_challenge"
         _save_state()
-        view = ChallengeMenuView(cat, challenges, 0, interaction.guild)
+        view = ChallengeMenuView(cat, challenges, 0, interaction.guild, user_id=interaction.user.id)
         await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=view)
 
 
@@ -1090,47 +1094,29 @@ class VerificationView(View):
         already = user.id in state.get("verified_by", [])
 
         if not is_owner and not has_role:
-            await interaction.response.send_message(
-                VM["err_not_verifier"], ephemeral=True
-            )
+            await interaction.response.send_message(VM["err_not_verifier"], ephemeral=True)
             return
 
         if is_op:
             if is_owner:
                 prompt = OwnerVerifySelfView()
-                await interaction.response.send_message(
-                    VM["prompt_self_verify_owner"],
-                    view=prompt,
-                    ephemeral=True,
-                )
+                await interaction.response.send_message(VM["prompt_self_verify_owner"], view=prompt, ephemeral=True)
                 return
             else:
-                await interaction.response.send_message(
-                    VM["err_self_verify"], ephemeral=True
-                )
+                await interaction.response.send_message(VM["err_self_verify"], ephemeral=True)
                 return
 
         if already:
             if is_owner:
                 prompt = OwnerVerifyPromptView(is_redo=True)
-                await interaction.response.send_message(
-                    VM["prompt_redo_owner"],
-                    view=prompt,
-                    ephemeral=True,
-                )
+                await interaction.response.send_message(VM["prompt_redo_owner"], view=prompt, ephemeral=True)
             else:
-                await interaction.response.send_message(
-                    VM["err_already_done"], ephemeral=True
-                )
+                await interaction.response.send_message(VM["err_already_done"], ephemeral=True)
             return
 
         if is_owner and not has_role:
             prompt = OwnerVerifyPromptView(is_redo=False)
-            await interaction.response.send_message(
-                VM["prompt_owner_no_role"],
-                view=prompt,
-                ephemeral=True,
-            )
+            await interaction.response.send_message(VM["prompt_owner_no_role"], view=prompt, ephemeral=True)
             return
 
         await interaction.response.defer()
@@ -1217,7 +1203,7 @@ class VerificationView(View):
         challenges = _challenges_for_category(interaction.user.id, cat)
         state["state"] = "choose_challenge"
         _save_state()
-        view = ChallengeMenuView(cat, challenges, 0, interaction.guild)
+        view = ChallengeMenuView(cat, challenges, 0, interaction.guild, user_id=interaction.user.id)
         await interaction.response.edit_message(content=VM["flow_pick_challenge"], view=view)
 
 
@@ -1494,46 +1480,40 @@ class ManualModeView(View):
         await thread.edit(archived=True, locked=True)
         _clean_state(thread.id)
 
-    @discord.ui.button(
-        label=VM["btn_manual_verify_roles"],
-        style=discord.ButtonStyle.primary,
-        custom_id="v:manual:verify_roles",
-    )
-    async def verify_with_roles_btn(
-        self, interaction: discord.Interaction, button: Button
-    ):
-        if not await _check_mod(interaction):
-            return
-        state = _get_state(interaction.channel_id)
-        thread = interaction.channel
-        role_id = state["selected_role_id"]
-        op_id = state["op_id"]
-        state["state"] = "verified"
-        _save_state()
-        await _set_tags(thread, [TAG_VERIFIED])
-        member = thread.guild.get_member(op_id)
-        if member and role_id:
-            async with RoleSession(member) as rs:
-                rs.add(role_id)
-        role_mention = _challenge_role_mention(
-            interaction.guild, role_id
-        )
-        await interaction.response.edit_message(
-            content=VM["verif_done_bot"].format(
-                role_mention=role_mention
-            ),
-            view=None,
-            allowed_mentions=_no_ping(),
-        )
-        await thread.send(
-            VM["manual_verify_roles"].format(
-                role_mention=role_mention,
-                mention=interaction.user.mention,
-            ),
-            allowed_mentions=_no_ping(),
-        )
-        await thread.edit(archived=True, locked=True)
-        _clean_state(thread.id)
+    # @discord.ui.button(
+    #     label=VM["btn_manual_verify_roles"],
+    #     style=discord.ButtonStyle.primary,
+    #     custom_id="v:manual:verify_roles",
+    # )
+    # async def verify_with_roles_btn(
+    #     self, interaction: discord.Interaction, button: Button
+    # ):
+    #     if not await _check_mod(interaction):
+    #         return
+    #     state = _get_state(interaction.channel_id)
+    #     thread = interaction.channel
+    #     role_id = state["selected_role_id"]
+    #     op_id = state["op_id"]
+    #     state["state"] = "verified"
+    #     _save_state()
+    #     await _set_tags(thread, [TAG_VERIFIED])
+    #     member = thread.guild.get_member(op_id)
+    #     if member and role_id:
+    #         async with RoleSession(member) as rs:
+    #             rs.add(role_id)
+    #     role_mention = _challenge_role_mention(
+    #         interaction.guild, role_id
+    #     )
+    #     await interaction.response.edit_message(
+    #         content=VM["verif_done_bot"].format(
+    #             role_mention=role_mention
+    #         ),
+    #         view=None,
+    #         allowed_mentions=_no_ping(),
+    #     )
+    #     await thread.send(VM["manual_verify_roles"].format(role_mention=role_mention, mention=interaction.user.mention), allowed_mentions=_no_ping())
+    #     await thread.edit(archived=True, locked=True)
+    #     _clean_state(thread.id)
 
 
 # ── Polling ─────────────────────────────────────────────────────────────────

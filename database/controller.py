@@ -459,6 +459,15 @@ class Challenges:
             choices[category].append(challenge)
 
         return choices
+    
+    @staticmethod
+    def get_test_challenges(*, cur: sqlite3.Cursor | None = None) -> list[dict]:
+        """Return every test challenge, including unobtainable ones."""
+        return Challenges.get_all(
+            challenge_types=(-2,),
+            include_unobtainable=True,
+            cur=cur,
+        )
 
     @staticmethod
     def set_unobtainable(challenge_id: int, unobtainable: bool = True, *, cur: sqlite3.Cursor | None = None) -> bool:
