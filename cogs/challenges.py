@@ -1133,14 +1133,7 @@ class _ChallengeEditorSelect(discord.ui.Select):
             )
             for label, value in choices
         ]
-        super().__init__(
-            placeholder=title,
-            options=options,
-            min_values=1,
-            max_values=1,
-            row=1,
-            disabled=editor.finished,
-        )
+        super().__init__(placeholder=title, options=options, min_values=1, max_values=1, row=1, disabled=editor.finished)
 
     async def callback(self, interaction: discord.Interaction):
         self.editor.data[self.field] = int(self.values[0])
@@ -1618,7 +1611,7 @@ class _ChallengeEditorView(discord.ui.View):
     @discord.ui.button(
         label="special notice",
         style=discord.ButtonStyle.primary,
-        row=0,
+        row=1,
     )
     async def availability_button(
         self, interaction: discord.Interaction, button
@@ -1672,7 +1665,7 @@ class _ChallengeEditorView(discord.ui.View):
         )
 
     @discord.ui.button(
-        label="save", style=discord.ButtonStyle.success, row=2
+        label="save", style=discord.ButtonStyle.success, row=1
     )
     async def save_button(self, interaction: discord.Interaction, button):
         await interaction.response.defer()
@@ -1719,7 +1712,7 @@ class _ChallengeEditorView(discord.ui.View):
         )
 
     @discord.ui.button(
-        label="cancel", style=discord.ButtonStyle.danger, row=2
+        label="cancel", style=discord.ButtonStyle.danger, row=1
     )
     async def cancel_button(
         self, interaction: discord.Interaction, button
