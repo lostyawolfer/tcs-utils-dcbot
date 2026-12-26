@@ -98,7 +98,6 @@ async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, 
     await update_leaderboard_message(bot, guild)
     points = ChallengeCompletionsTemp.get_user_points(user_id)
     rank = _get_user_rank(guild, user_id)
-    gained_points = sum(added_challenge["points"] for added_challenge in added_challenges)
     log_thread = guild.get_thread(config.channels["challenge_log_thread"])
 
     if log_thread:
@@ -106,9 +105,8 @@ async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, 
 
         for added_challenge in added_challenges:
             icon = get_challenge_emoji(guild, added_challenge["name"], added_challenge["points"])
-            log_lines.append(f"{icon} {mention} got **{added_challenge['name']}** [`+{added_challenge['points']} pts`]")
+            log_lines.append(f"{icon} {mention} got **{added_challenge['name']}** [`+{added_challenge['points']} pts`] - `{points} pts` total; #{rank} on leaderboard")
 
-        log_lines.append(f"{mention} gained `{gained_points} pts` total from this submission - `{points} pts` total; #{rank} on leaderboard")
         await log_thread.send("\n".join(log_lines), allowed_mentions=discord.AllowedMentions.none())
 
     member = guild.get_member(user_id)
