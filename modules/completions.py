@@ -1,6 +1,7 @@
 import logging
 
 import discord
+from discord.ext import commands
 
 from database.controller import ChallengeCompletionsTemp, Challenges
 from modules import config, general
@@ -66,11 +67,12 @@ async def _sync_challenge_channel(bot, challenge: dict) -> None:
     try:
         await sync_linked_challenge(bot, challenge)
     except (ValueError, discord.DiscordException):
-        log.exception("Could not sync linked channel for challenge %s", challenge["id"])
+        log.exception("could not sync linked channel for challenge %s", challenge["id"])
 
 
-async def add_completion(bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
+async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
     if not ChallengeCompletionsTemp.add(user_id, challenge["id"]):
+        log.warning(f"duplicate challenge completion {guild.get_member(user_id)}-{challenge["name"]}, skipping")
         return False
 
     await _sync_challenge_channel(bot, challenge)
