@@ -635,14 +635,21 @@ def format_single_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
 
 
 async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
-    """Create or update a challenge's linked messages. Returns posted, updated, or unlinked."""
     challenge_id = challenge["id"]
     lock = _linked_sync_locks.setdefault(challenge_id, asyncio.Lock())
 
     async with lock:
+        # Never rely on message IDs from a potentially stale function argument.
+        challenge = Challenges.get(challenge_id)
+        if challenge is None:
+            raise ValueError(f"challenge id {challenge_id} no longer exists")
+
         channel_id = challenge.get("linked_channel_id")
         if channel_id is None:
             return "unlinked"
+
+        if bot.user is None:
+            raise RuntimeError("the bot user is not available yet")
 
         channel = bot.get_channel(channel_id)
         if channel is None:
@@ -660,52 +667,71 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
             raise ValueError(f"cannot sync {challenge['name']!r}; message(s) {', '.join(map(str, oversized))} exceed Discord's 4000-character limit")
 
         stored_ids = [challenge.get(column) for column in _LINKED_MESSAGE_COLUMNS]
-        expected_ids = stored_ids[: len(contents)]
+        expected_ids = stored_ids[:len(contents)]
         tracked_ids = [message_id for message_id in stored_ids if message_id is not None]
         fetched: dict[int, discord.Message] = {}
         missing = any(message_id is None for message_id in expected_ids)
 
         for message_id in tracked_ids:
             try:
-                fetched[message_id] = await channel.fetch_message(message_id)
+                message = await channel.fetch_message(message_id)
             except discord.NotFound:
                 missing = True
+                continue
+
+            # Never modify somebody else's message, even if its ID somehow ended
+            # up in this challenge's database row.
+            if message.author.id != bot.user.id:
+                raise ValueError(f"refusing to modify tracked message {message_id} in {channel.mention}: it was not sent by this bot")
+
+            fetched[message_id] = message
+
 
         async def repost() -> str:
-            # If deletion fails for permissions or another API error, abort rather
-            # than posting a duplicate set alongside messages we could not remove.
-            for message in reversed(list(fetched.values())):
+            # Collect before deleting so iteration over channel history is not affected
+            # by deletion. Only messages authored by this bot are included.
+            owned_messages = [
+                message
+                async for message in channel.history(limit=None, oldest_first=True)
+                if message.author.id == bot.user.id
+            ]
+
+            for message in owned_messages:
                 try:
                     await message.delete()
                 except discord.NotFound:
                     pass
 
+            # Permission or API errors intentionally propagate: do not post replacements
+            # if old messages could not be removed.
             new_ids = [None, None, None, None]
 
             for index, content in enumerate(contents):
-                message = await channel.send(content, allowed_mentions=discord.AllowedMentions.none())
+                message = await channel.send(
+                    content,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
                 new_ids[index] = message.id
 
-                # Save after every post. If a later post fails, the next sync can
-                # discover the incomplete set, clean it up, and repost safely.
-                Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, new_ids)))
+                # Save after every post so an interrupted sync can recover.
+                Challenges.update(
+                    challenge_id,
+                    **dict(zip(_LINKED_MESSAGE_COLUMNS, new_ids)),
+                )
 
             return "posted"
+
 
         if missing:
             return await repost()
 
-        # All expected messages existed when fetched. A message can still be
-        # deleted between fetching and editing, so handle that as a full repost.
         try:
             for message_id, content in zip(expected_ids, contents):
                 await fetched[message_id].edit(content=content, allowed_mentions=discord.AllowedMentions.none())
         except discord.NotFound:
             return await repost()
 
-        # This normally does nothing because challenges currently have four
-        # messages, but it cleans up stale IDs if formatting ever returns fewer.
-        for stale_id in stored_ids[len(contents) :]:
+        for stale_id in stored_ids[len(contents):]:
             if stale_id is not None and stale_id in fetched:
                 try:
                     await fetched[stale_id].delete()
