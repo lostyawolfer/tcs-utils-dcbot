@@ -1115,25 +1115,13 @@ class _ChallengeEditorModal(discord.ui.Modal):
 
 
 class _ChallengeEditorSelect(discord.ui.Select):
-    def __init__(
-        self,
-        editor: "_ChallengeEditorView",
-        field: str,
-        title: str,
-        choices: list[tuple[str, int]],
-    ):
+    def __init__(self, editor: "_ChallengeEditorView", field: str, title: str, choices: list[tuple[str, int]], row: int):
         self.editor = editor
         self.field = field
         self.title = title
-        options = [
-            discord.SelectOption(
-                label=label,
-                value=str(value),
-                default=editor.data[field] == value,
-            )
-            for label, value in choices
-        ]
-        super().__init__(placeholder=title, options=options, min_values=1, max_values=1, row=1, disabled=editor.finished)
+        options = [discord.SelectOption(label=label, value=str(value), default=editor.data[field] == value) for label, value in choices]
+        super().__init__(placeholder=title, options=options, min_values=1, max_values=1, row=row, disabled=editor.finished)
+
 
     async def callback(self, interaction: discord.Interaction):
         self.editor.data[self.field] = int(self.values[0])
@@ -1421,30 +1409,11 @@ class _ChallengeEditorView(discord.ui.View):
             ("unobtainable", 1),
         ]
 
-        self.add_item(
-            _ChallengeEditorSelect(
-                self, "challenge_type", "challenge type", type_choices
-            )
-        )
-        self.add_item(
-            _ChallengeEditorSelect(
-                self, "rng_type", "rng type", rng_choices
-            )
-        )
-        self.add_item(
-            _ChallengeEditorSelect(
-                self,
-                "is_unobtainable",
-                "availability",
-                availability_choices,
-            )
-        )
+        self.add_item(_ChallengeEditorSelect(self, "challenge_type", "challenge type", type_choices, row=2))
+        self.add_item(_ChallengeEditorSelect(self, "rng_type", "rng type", rng_choices, row=3))
+        self.add_item(_ChallengeEditorSelect(self, "is_unobtainable", "availability", availability_choices, row=4))
 
-    @discord.ui.button(
-        label="basic information",
-        style=discord.ButtonStyle.primary,
-        row=0,
-    )
+    @discord.ui.button(label="basic information", style=discord.ButtonStyle.primary, row=0)
     async def basic_button(self, interaction: discord.Interaction, button):
         await self.show_modal(
             interaction,
