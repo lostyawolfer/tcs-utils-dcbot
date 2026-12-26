@@ -113,7 +113,7 @@ def _clean_state(thread_id: int):
 
 def _get_challenge_choices(user_id: int):
     choices = Challenges.get_verification_choices()
-    if TARGET_GUILD is not None and user_id == TARGET_GUILD.owner_id:
+    if TARGET_GUILD is not None and user_id == bot.get_guild(TARGET_GUILD).owner_id:
         choices["test"] = Challenges.get_all(challenge_types=(-2,), include_unobtainable=True)
     return choices
 
