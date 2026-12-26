@@ -557,11 +557,12 @@ class ChallengeCompletionsTemp:
                 "INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
                 (user_id, challenge_id),
                 active_cur)
+            row_updated = result.rowcount > 0
             implied_ids = Challenges.get_all_implied_ids(challenge_id, cur=active_cur)
             for implied_id in implied_ids:
                 do_cmd("INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
                        (user_id, implied_id), active_cur)
-            return result.rowcount > 0
+            return row_updated
 
         if cur is not None:
             return execute(cur)
