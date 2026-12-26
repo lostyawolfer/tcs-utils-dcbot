@@ -945,7 +945,53 @@ async def _resolve_legacy_base(entry: _ImportedChallenge, guild: discord.Guild, 
 
 
 
+async def _parse_completion_targets(ctx: commands.Context, query: str, args: tuple[str, ...]) -> list[tuple[int, dict]]:
+    tokens = (query, *args)
+    usage = "usage: `<challenge> <members...>` or `<member> <challenges...>`"
 
+    if "-" not in tokens:
+        raise ValueError(usage)
+
+    separator = tokens.index("-")
+    left_tokens = tokens[:separator]
+    right_tokens = tokens[separator + 1 :]
+
+    if not left_tokens or not right_tokens:
+        raise ValueError(usage)
+
+    left = " ".join(left_tokens).strip()
+    challenge = challenges.find_challenge(ctx.guild, left)
+
+    # challenge - members...
+    if challenge is not None:
+        targets = []
+
+        for arg in right_tokens:
+            try:
+                member = await commands.MemberConverter().convert(ctx, arg)
+            except commands.MemberNotFound:
+                raise ValueError(f"couldn't find member: `{arg}`") from None
+
+            targets.append((member.id, challenge))
+
+        return targets
+
+    # member - challenges...
+    try:
+        member = await commands.MemberConverter().convert(ctx, left)
+    except commands.MemberNotFound:
+        raise ValueError(f"could not find a challenge or member matching `{left}`") from None
+
+    targets = []
+
+    for arg in right_tokens:
+        challenge = challenges.find_challenge(ctx.guild, arg)
+        if challenge is None:
+            raise ValueError(f"challenge not found: `{arg}`")
+
+        targets.append((member.id, challenge))
+
+    return targets
 
 
 ##############################################################
