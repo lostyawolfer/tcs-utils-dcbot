@@ -700,6 +700,7 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
                 try:
                     await message.delete()
                 except discord.NotFound:
+                    print(f'{message.id} in {message.channel.name} not found for deletion')
                     pass
 
             # Permission or API errors intentionally propagate: do not post replacements
