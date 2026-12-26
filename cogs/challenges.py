@@ -1740,21 +1740,33 @@ class ChallengesCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.command(aliases=['add_challenge', 'create', 'add'])
+    @commands.command(aliases=["add_challenge", "create", "add"])
     @general.has_perms("owner")
     @general.try_bot_perms
-    async def create_challenge(self, ctx: commands.Context, challenge_type: str, name: str, points: int, description: str, rules: str, rng: int, rng_info: str, author: str):
-        challenge_types = ('test', 'legacy', 'joke', 'official', 'custom', 'giveaway')
-        if not challenge_type in challenge_types: return await ctx.send(f"challenge type must be in {challenge_types}")
+    async def create_challenge(self, ctx: commands.Context, *, name: str):
+        editor = _ChallengeEditorView(ctx, _new_challenge_editor_data(name.strip()), challenge_id=None)
+
         try:
-            rule_fields = parse_challenge_rules(rules)
-        except ValueError as e:
-            return await ctx.send(f'{e}')
-        real_challenge_type = challenge_types.index(challenge_type) - 2
-        with database.controller.db_cursor() as cur:
-            ch_id = Challenges.create(name, description, points, real_challenge_type, **rule_fields, cur=cur)
-            Challenges.update(ch_id, cur=cur, challenge_creator=author, rng_type=rng, rng_info=rng_info)
-        return await ctx.send(f'added {challenge_type} challenge id `{ch_id}` called "{name}"')
+            await editor.start()
+        except ValueError as error:
+            await ctx.send(f"could not open the challenge editor: {error}")
+
+
+    @commands.command(aliases=["edit_ch", "che", "edit_challenge"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def edit_challenge(self, ctx: commands.Context, *, query: str):
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        editor = _ChallengeEditorView(ctx, dict(challenge), challenge_id=challenge["id"])
+
+        try:
+            await editor.start()
+        except ValueError as error:
+            await ctx.send(f"could not open the challenge editor: {error}")
+
 
     @commands.command(aliases=["challenge", 'ch'])
     @general.has_perms("owner")
