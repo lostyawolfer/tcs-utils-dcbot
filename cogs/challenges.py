@@ -1286,34 +1286,32 @@ class ChallengesCog(commands.Cog):
     @general.has_perms("owner")
     @general.try_bot_perms
     async def add_comp(self, ctx: commands.Context, query: str, *args):
-        challenge = challenges.find_challenge(ctx.guild, query)
-        if challenge is None:
-            return await ctx.send("challenge not found")
+        try:
+            targets = await _parse_completion_targets(ctx, query, args)
+        except ValueError as error:
+            return await ctx.send(str(error))
 
-        for arg in args:
-            try:
-                member = await commands.MemberConverter().convert(ctx, arg)
-                if not await add_completion(self.bot, ctx.guild, member.id, challenge):
-                    return await ctx.send("this did nothing")
-            except commands.MemberNotFound:
-                return await ctx.send(f"couldn't find member: `{arg}`")
+        added = 0
+
+        for member_id, challenge in targets:
+            if await add_completion(self.bot, ctx.guild, member_id, challenge):
+                added += 1
+
+        return await ctx.send(f"done, added **{added}** completions; **{len(targets) - added}** were already recorded")
 
     @commands.command()
     @general.has_perms("owner")
     @general.try_bot_perms
     async def reject_comp(self, ctx: commands.Context, query: str, *args):
-        challenge = challenges.find_challenge(ctx.guild, query)
-        if challenge is None:
-            return await ctx.send("challenge not found")
+        try:
+            targets = await _parse_completion_targets(ctx, query, args)
+        except ValueError as error:
+            return await ctx.send(str(error))
 
-        for arg in args:
-            try:
-                member = await commands.MemberConverter().convert(ctx, arg)
-                await remove_completion(self.bot, ctx.guild, member.id, challenge)
-            except commands.MemberNotFound:
-                return await ctx.send(f"couldn't find member: `{arg}`")
+        for member_id, challenge in targets:
+            await remove_completion(self.bot, ctx.guild, member_id, challenge)
 
-        return await ctx.send("done")
+        return await ctx.send(f"done, rejected **{len(targets)}** completions")
 
     @commands.command()
     @general.has_perms("owner")
