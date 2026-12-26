@@ -550,19 +550,23 @@ class Challenges:
 
 class ChallengeCompletionsTemp:
     @staticmethod
-    def add(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> bool:
-        def execute(active_cur: sqlite3.Cursor) -> bool:
+    def add(user_id: int, challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> list[int]:
+        """Add a completion and its inheritances. Return newly added challenge IDs."""
+
+        def execute(active_cur: sqlite3.Cursor) -> list[int]:
             Members.add_member(user_id, cur=active_cur)
             result = do_cmd(
                 "INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
-                (user_id, challenge_id),
-                active_cur)
-            row_updated = result.rowcount > 0
+                (user_id, challenge_id), active_cur)
+            added_ids = [challenge_id] if result.rowcount > 0 else []
             implied_ids = Challenges.get_all_implied_ids(challenge_id, cur=active_cur)
             for implied_id in implied_ids:
-                do_cmd("INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
-                       (user_id, implied_id), active_cur)
-            return row_updated
+                result = do_cmd(
+                    "INSERT INTO completions_temp(user_id, challenge_id) VALUES(?, ?) ON CONFLICT(user_id, challenge_id) DO NOTHING",
+                    (user_id, implied_id), active_cur)
+                if result.rowcount > 0:
+                    added_ids.append(implied_id)
+            return added_ids
 
         if cur is not None:
             return execute(cur)

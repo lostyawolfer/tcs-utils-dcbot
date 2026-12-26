@@ -71,31 +71,51 @@ async def _sync_challenge_channel(bot, challenge: dict) -> None:
 
 
 async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
-    if not ChallengeCompletionsTemp.add(user_id, challenge["id"]):
-        log.warning(f"duplicate challenge completion {guild.get_member(user_id)}-{challenge["name"]}, skipping")
+    added_ids = ChallengeCompletionsTemp.add(user_id, challenge["id"])
+
+    if not added_ids:
+        log.warning(f"duplicate challenge completion {guild.get_member(user_id)}-{challenge['name']}, skipping")
         return False
 
-    await _sync_challenge_channel(bot, challenge)
+    added_challenges = []
+    for challenge_id in added_ids:
+        added_challenge = challenge if challenge_id == challenge["id"] else Challenges.get(challenge_id)
+        if added_challenge is not None:
+            added_challenges.append(added_challenge)
 
     mention = f"<@{user_id}>"
-    icon = get_challenge_emoji(guild, challenge["name"], challenge["points"])
-    announcement = "completed" if challenge["challenge_type"] == 1 else "completed a custom challenge"
-    await general.send(f"{icon} {mention} {announcement} **{challenge['name']}** ({challenge['points']} pts)")
+    announcement_lines = []
+
+    for added_challenge in added_challenges:
+        await _sync_challenge_channel(bot, added_challenge)
+
+        icon = get_challenge_emoji(guild, added_challenge["name"], added_challenge["points"])
+        announcement = "completed" if added_challenge["challenge_type"] == 1 else "completed"
+        announcement_lines.append(f"{icon} {mention} {announcement} **{added_challenge['name']}** ({added_challenge['points']} pts)")
+
+    await general.send("\n".join(announcement_lines))
 
     await update_leaderboard_message(bot, guild)
     points = ChallengeCompletionsTemp.get_user_points(user_id)
     rank = _get_user_rank(guild, user_id)
+    gained_points = sum(added_challenge["points"] for added_challenge in added_challenges)
     log_thread = guild.get_thread(config.channels["challenge_log_thread"])
 
     if log_thread:
-        await log_thread.send(f"{icon} {mention} got **{challenge['name']}** [`+{challenge['points']} pts`] - `{points} pts` total; #{rank} on leaderboard", allowed_mentions=discord.AllowedMentions.none())
+        log_lines = []
+
+        for added_challenge in added_challenges:
+            icon = get_challenge_emoji(guild, added_challenge["name"], added_challenge["points"])
+            log_lines.append(f"{icon} {mention} got **{added_challenge['name']}** [`+{added_challenge['points']} pts`]")
+
+        log_lines.append(f"{mention} gained `{gained_points} pts` total from this submission - `{points} pts` total; #{rank} on leaderboard")
+        await log_thread.send("\n".join(log_lines), allowed_mentions=discord.AllowedMentions.none())
 
     member = guild.get_member(user_id)
     if member is not None:
         await sync_member_milestones(member, announce=True)
 
     return True
-
 
 async def remove_completion(bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
     if not ChallengeCompletionsTemp.remove(user_id, challenge["id"]):

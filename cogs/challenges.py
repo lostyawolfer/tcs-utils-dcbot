@@ -1247,11 +1247,10 @@ class ChallengesCog(commands.Cog):
         for arg in args:
             try:
                 member = await commands.MemberConverter().convert(ctx, arg)
-                await add_completion(self.bot, ctx.guild, member.id, challenge)
+                if not await add_completion(self.bot, ctx.guild, member.id, challenge)
+                    return await ctx.send("this did nothing")
             except commands.MemberNotFound:
                 return await ctx.send(f"couldn't find member: `{arg}`")
-
-        return await ctx.send("done")
 
     @commands.command()
     @general.has_perms("owner")
