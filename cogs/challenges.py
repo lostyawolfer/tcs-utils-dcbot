@@ -1752,7 +1752,7 @@ class ChallengesCog(commands.Cog):
             await ctx.send(f"could not open the challenge editor: {error}")
 
 
-    @commands.command(aliases=["edit_ch", "che", "edit_challenge"])
+    @commands.command(aliases=["edit_ch", "che"])
     @general.has_perms("owner")
     @general.try_bot_perms
     async def edit_challenge(self, ctx: commands.Context, *, query: str):
