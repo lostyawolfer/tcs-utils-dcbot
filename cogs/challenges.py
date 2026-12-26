@@ -1034,13 +1034,13 @@ class ChallengesCog(commands.Cog):
         oversized = [
             f"message {index} ({len(content)} characters)"
             for index, content in enumerate(messages, start=1)
-            if len(content) > 2000
+            if len(content) > 4000
         ]
         if oversized:
             return await ctx.send(
                 "cannot post this challenge because "
                 + ", ".join(oversized)
-                + " exceeds Discord's 2000-character limit"
+                + " exceeds Discord's 4000-character limit"
             )
 
         # check lengths before sending anything, avoiding partial channels when one of the four messages is too large
@@ -1142,8 +1142,8 @@ class ChallengesCog(commands.Cog):
         except ValueError as error:
             return await ctx.send(str(error))
 
-        oversized = [f"message {index} ({len(content)} characters)" for index, content in enumerate(messages, start=1) if len(content) > 2000]
-        if oversized: return await ctx.send("cannot post this challenge because " + ", ".join(oversized) + " exceeds Discord's 2000-character limit")
+        oversized = [f"message {index} ({len(content)} characters)" for index, content in enumerate(messages, start=1) if len(content) > 4000]
+        if oversized: return await ctx.send("cannot post this challenge because " + ", ".join(oversized) + " exceeds Discord's 4000-character limit")
 
         for content in messages: await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
         return None

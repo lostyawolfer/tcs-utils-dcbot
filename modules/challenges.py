@@ -655,9 +655,9 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
         if not 1 <= len(contents) <= 4:
             raise ValueError(f"{challenge['name']!r} formatted into {len(contents)} messages; expected between 1 and 4")
 
-        oversized = [index for index, content in enumerate(contents, start=1) if len(content) > 2000]
+        oversized = [index for index, content in enumerate(contents, start=1) if len(content) > 4000]
         if oversized:
-            raise ValueError(f"cannot sync {challenge['name']!r}; message(s) {', '.join(map(str, oversized))} exceed Discord's 2000-character limit")
+            raise ValueError(f"cannot sync {challenge['name']!r}; message(s) {', '.join(map(str, oversized))} exceed Discord's 4000-character limit")
 
         stored_ids = [challenge.get(column) for column in _LINKED_MESSAGE_COLUMNS]
         expected_ids = stored_ids[: len(contents)]

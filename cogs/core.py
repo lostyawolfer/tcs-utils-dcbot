@@ -20,12 +20,12 @@ from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.2.10'
+VERSION = 'v6.2.11'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 1
 -# {VERSION}
-- rttcs+p1 step 2 is like 1 stud away 
+- rttcs+p1 step 2 is like 0.5 studs away 
 """
 
 
