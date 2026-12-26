@@ -295,7 +295,6 @@ async def _build_import_all_plans(guild: discord.Guild) -> tuple[list[_PendingIm
 
 
 def _parse_challenge_role(role: discord.Role) -> Optional[dict]:
-    """Parse a challenge role and extract information."""
     if not role.name.startswith('🏆') and not role.name.startswith('💠'):
         return None
 
@@ -994,7 +993,746 @@ async def _parse_completion_targets(ctx: commands.Context, query: str, args: tup
     return targets
 
 
-##############################################################
+
+
+
+
+############################################################################################################################
+
+
+
+_CHALLENGE_TYPE_NAMES = (
+    "test",
+    "legacy",
+    "joke",
+    "official",
+    "custom",
+    "giveaway",
+)
+_CHALLENGE_TYPE_IDS = {
+    name: index - 2 for index, name in enumerate(_CHALLENGE_TYPE_NAMES)
+}
+_RULE_FIELDS = (
+    "rule_rift",
+    "rule_shop",
+    "rule_stardust",
+    "rule_revives",
+    "rule_lotus",
+    "rule_glitch_fragments",
+    "rule_tanking",
+    "rule_crucifix",
+    "rule_saving",
+    "rule_multiplayer",
+    "rule_admin_panel",
+)
+
+
+def _new_challenge_editor_data(name: str) -> dict:
+    return {
+        "id": 0,
+        "upgrade_of_id": None,
+        "challenge_type": 2,
+        "name": name,
+        "description": "",
+        "points": 0,
+        "challenge_creator": None,
+        **{field: -1 for field in _RULE_FIELDS},
+        "multiplayer_range_min": 1,
+        "multiplayer_range_max": -1,
+        "extra_rule_dying": (
+            "-# <:plain_multiplayer:1454944625050521610> one person dying "
+            "invalidates **only their own run**"
+        ),
+        "extra_rules_other": None,
+        "rng_type": -1,
+        "rng_info": None,
+        "how_to_prove_singleplayer": "requires a full recording of the run",
+        "how_to_prove_multiplayer": (
+            "requires a full recording of the run from **__everyone who wants "
+            "to get the badge__** *(dead people may not submit their points "
+            "of view)*"
+        ),
+        "is_unobtainable": 0,
+        "special_notice": None,
+    }
+
+
+class _ChallengeEditorModal(discord.ui.Modal):
+    def __init__(
+        self,
+        editor: "_ChallengeEditorView",
+        title: str,
+        inputs: list[tuple],
+        apply_changes,
+    ):
+        super().__init__(title=title)
+        self.editor = editor
+        self.apply_changes = apply_changes
+        self.inputs_by_key: dict[str, discord.ui.TextInput] = {}
+
+        for (
+            key,
+            label,
+            default,
+            style,
+            required,
+            max_length,
+            placeholder,
+        ) in inputs:
+            default_text = "" if default is None else str(default)
+            text_input = discord.ui.TextInput(
+                label=label,
+                custom_id=key,
+                default=default_text[:max_length],
+                style=style,
+                required=required,
+                max_length=max_length,
+                placeholder=placeholder,
+            )
+            self.inputs_by_key[key] = text_input
+            self.add_item(text_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        values = {
+            key: text_input.value
+            for key, text_input in self.inputs_by_key.items()
+        }
+
+        try:
+            self.apply_changes(values)
+            preview = self.editor.get_preview_contents()
+        except ValueError as error:
+            return await interaction.response.send_message(
+                str(error),
+                ephemeral=True,
+            )
+
+        await interaction.response.defer()
+        await self.editor.refresh(
+            f"unsaved changes: **{self.title}** updated",
+            preview=preview,
+        )
+
+
+class _ChallengeEditorSelect(discord.ui.Select):
+    def __init__(
+        self,
+        editor: "_ChallengeEditorView",
+        field: str,
+        title: str,
+        choices: list[tuple[str, int]],
+    ):
+        self.editor = editor
+        self.field = field
+        self.title = title
+        options = [
+            discord.SelectOption(
+                label=label,
+                value=str(value),
+                default=editor.data[field] == value,
+            )
+            for label, value in choices
+        ]
+        super().__init__(
+            placeholder=title,
+            options=options,
+            min_values=1,
+            max_values=1,
+            row=1,
+            disabled=editor.finished,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        self.editor.data[self.field] = int(self.values[0])
+        await interaction.response.defer()
+        await self.editor.refresh(
+            f"unsaved changes: **{self.title}** updated"
+        )
+
+
+class _ChallengeEditorView(discord.ui.View):
+    def __init__(
+        self, ctx: commands.Context, data: dict, challenge_id: int | None
+    ):
+        super().__init__(timeout=1800)
+        self.ctx = ctx
+        self.guild = ctx.guild
+        self.owner_id = ctx.author.id
+        self.data = data
+        self.challenge_id = challenge_id
+        self.preview_messages: list[discord.Message] = []
+        self.control_message: discord.Message | None = None
+        self.finished = False
+        self._rebuild_choice_selects()
+
+    async def interaction_check(
+        self, interaction: discord.Interaction
+    ) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await interaction.response.send_message(
+            "only the person who opened this editor can use it",
+            ephemeral=True,
+        )
+        return False
+
+    def get_preview_contents(self) -> list[str]:
+        contents = challenges.format_single_challenge(self.guild, self.data)
+        oversized = [
+            f"message {index} ({len(content)} characters)"
+            for index, content in enumerate(contents, start=1)
+            if len(content) > 4000
+        ]
+
+        if oversized:
+            raise ValueError(
+                "the preview is too large: "
+                + ", ".join(oversized)
+                + " exceeds Discord's 4000-character limit"
+            )
+
+        return contents
+
+    async def start(self):
+        contents = self.get_preview_contents()
+        for content in contents:
+            self.preview_messages.append(
+                await self.ctx.send(
+                    content, allowed_mentions=discord.AllowedMentions.none()
+                )
+            )
+        self.control_message = await self.ctx.send(
+            content=self._control_text(
+                "use the buttons below to edit the challenge, then save it"
+            ),
+            view=self,
+        )
+
+    def _control_text(self, note: str) -> str:
+        action = (
+            f"editing challenge id `{self.challenge_id}`"
+            if self.challenge_id is not None
+            else "creating a new challenge"
+        )
+        return (
+            f"**{action}:** {self.data['name']}\n"
+            f"{note}\n"
+            f"for rules, paste the same emoji format used by the challenge channels. leave the rules box blank to keep the current rules"
+        )
+
+    async def refresh(
+        self, note: str, preview: list[str] | None = None
+    ):
+        contents = (
+            preview
+            if preview is not None
+            else self.get_preview_contents()
+        )
+
+        while len(self.preview_messages) < len(contents):
+            self.preview_messages.append(
+                await self.ctx.channel.send(
+                    allowed_mentions=discord.AllowedMentions.none()
+                )
+            )
+
+        for message, content in zip(
+            self.preview_messages, contents, strict=False
+        ):
+            await message.edit(
+                content=content,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
+        while len(self.preview_messages) > len(contents):
+            message = self.preview_messages.pop()
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+
+        if self.control_message is not None:
+            self._rebuild_choice_selects()
+            await self.control_message.edit(
+                content=self._control_text(note), view=self
+            )
+
+    def database_values(self) -> dict:
+        return {
+            key: value for key, value in self.data.items() if key != "id"
+        }
+
+    async def show_modal(
+        self,
+        interaction: discord.Interaction,
+        title: str,
+        inputs: list[tuple],
+        apply_changes,
+    ):
+        await interaction.response.send_modal(
+            _ChallengeEditorModal(self, title, inputs, apply_changes)
+        )
+
+    def apply_basic(self, values: dict[str, str]):
+        name = values["name"].strip()
+        description = values["description"].strip()
+
+        if not name:
+            raise ValueError("the challenge name cannot be empty")
+        if len(name) > 26:
+            raise ValueError("challenge names can't be longer than 26 chars")
+        if not description:
+            raise ValueError("description can't be empty")
+
+        try:
+            points = int(values["points"].strip())
+        except ValueError:
+            raise ValueError("points must be an integer") from None
+
+        self.data.update(
+            name=name,
+            description=description,
+            points=points,
+            challenge_creator=values["creator"].strip() or None,
+        )
+
+    def apply_rules(self, values: dict[str, str]):
+        rules_text = values["rules"].strip()
+
+        if rules_text.casefold() == "clear":
+            self.data.update({field: -1 for field in _RULE_FIELDS})
+        elif rules_text:
+            self.data.update(parse_challenge_rules(rules_text))
+
+        try:
+            minimum = int(values["minimum"].strip())
+            maximum = int(values["maximum"].strip())
+        except ValueError:
+            raise ValueError(
+                "multiplayer minimum and maximum must be integers"
+            ) from None
+
+        if minimum < 1:
+            raise ValueError("multiplayer minimum must be at least 1")
+        if maximum != -1 and maximum < minimum:
+            raise ValueError(
+                "multiplayer maximum must be -1 or at least the minimum"
+            )
+
+        self.data.update(
+            multiplayer_range_min=minimum,
+            multiplayer_range_max=maximum,
+            rng_info=values["rng_info"].strip() or None,
+        )
+
+    def apply_extra_rules(self, values: dict[str, str]):
+        self.data.update(
+            extra_rule_dying=values["dying"].strip(),
+            extra_rules_other=values["other"].strip() or None,
+        )
+
+    def apply_proofs(self, values: dict[str, str]):
+        singleplayer = values["singleplayer"].strip()
+        multiplayer = values["multiplayer"].strip()
+
+        if not singleplayer or not multiplayer:
+            raise ValueError(
+                'both singleplayer and multiplayer proof instructions are required; put "n/a" if not applicable'
+            )
+
+        self.data.update(
+            how_to_prove_singleplayer=singleplayer,
+            how_to_prove_multiplayer=multiplayer,
+        )
+
+    def apply_availability(self, values: dict[str, str]):
+        self.data["special_notice"] = values["notice"].strip() or None
+
+    def apply_upgrade(self, values: dict[str, str]):
+        query = values["upgrade"].strip()
+
+        if not query or query.casefold() in {"none", "clear", "0"}:
+            self.data["upgrade_of_id"] = None
+            return
+
+        parent = Challenges.get_by_name(query)
+        if parent is None:
+            raise ValueError(f"challenge not found: `{query}`")
+
+        seen: set[int] = set()
+        candidate = parent
+
+        while candidate is not None:
+            candidate_id = candidate["id"]
+
+            if (
+                self.challenge_id is not None
+                and candidate_id == self.challenge_id
+            ):
+                raise ValueError(
+                    "that upgrade assignment would create an upgrade cycle"
+                )
+            if candidate_id in seen:
+                raise ValueError(
+                    "the selected challenge has an upgrade cycle"
+                )
+
+            seen.add(candidate_id)
+            parent_id = candidate.get("upgrade_of_id")
+            candidate = (
+                Challenges.get(parent_id)
+                if parent_id is not None
+                else None
+            )
+
+        self.data["upgrade_of_id"] = parent["id"]
+
+    def finish(self):
+        self.finished = True
+        for item in self.children:
+            item.disabled = True
+
+    async def on_timeout(self):
+        if self.finished or self.control_message is None:
+            return
+
+        self.finish()
+        try:
+            await self.control_message.edit(
+                content=self._control_text(
+                    "the editor timed out, no further changes can be saved"
+                ),
+                view=self,
+            )
+        except discord.HTTPException:
+            pass
+
+    def _rebuild_choice_selects(self):
+        for item in tuple(self.children):
+            if isinstance(item, _ChallengeEditorSelect):
+                self.remove_item(item)
+
+        type_choices = [
+            (name, value)
+            for name, value in _CHALLENGE_TYPE_IDS.items()
+        ]
+        rng_choices = [
+            ("unrated / unknown", -1),
+            *[
+                (RNG_NAMES.get(value, f"type {value}"), value)
+                for value in range(6)
+            ],
+        ]
+        availability_choices = [
+            ("obtainable", 0),
+            ("unobtainable", 1),
+        ]
+
+        self.add_item(
+            _ChallengeEditorSelect(
+                self, "challenge_type", "challenge type", type_choices
+            )
+        )
+        self.add_item(
+            _ChallengeEditorSelect(
+                self, "rng_type", "rng type", rng_choices
+            )
+        )
+        self.add_item(
+            _ChallengeEditorSelect(
+                self,
+                "is_unobtainable",
+                "availability",
+                availability_choices,
+            )
+        )
+
+    @discord.ui.button(
+        label="basic information",
+        style=discord.ButtonStyle.primary,
+        row=0,
+    )
+    async def basic_button(self, interaction: discord.Interaction, button):
+        await self.show_modal(
+            interaction,
+            "basic information",
+            [
+                (
+                    "name",
+                    "name",
+                    self.data["name"],
+                    discord.TextStyle.short,
+                    True,
+                    26,
+                    None,
+                ),
+                (
+                    "description",
+                    "description",
+                    self.data["description"],
+                    discord.TextStyle.paragraph,
+                    True,
+                    4000,
+                    None,
+                ),
+                (
+                    "points",
+                    "points",
+                    self.data["points"],
+                    discord.TextStyle.short,
+                    True,
+                    10,
+                    None,
+                ),
+                (
+                    "creator",
+                    "creator",
+                    self.data["challenge_creator"],
+                    discord.TextStyle.short,
+                    False,
+                    200,
+                    None,
+                ),
+            ],
+            self.apply_basic,
+        )
+
+    @discord.ui.button(
+        label="rules & rng",
+        style=discord.ButtonStyle.primary,
+        row=0,
+    )
+    async def rules_button(self, interaction: discord.Interaction, button):
+        await self.show_modal(
+            interaction,
+            "rules & rng",
+            [
+                (
+                    "rules",
+                    "rule emoji (blank = unchanged)",
+                    "",
+                    discord.TextStyle.paragraph,
+                    False,
+                    1500,
+                    "[:no_rift:...] [:required_crucifix:...]",
+                ),
+                (
+                    "minimum",
+                    "mp min",
+                    self.data["multiplayer_range_min"],
+                    discord.TextStyle.short,
+                    True,
+                    10,
+                    None,
+                ),
+                (
+                    "maximum",
+                    "mp max (-1 = unlimited)",
+                    self.data["multiplayer_range_max"],
+                    discord.TextStyle.short,
+                    True,
+                    10,
+                    None,
+                ),
+                (
+                    "rng_info",
+                    "rng info",
+                    self.data["rng_info"],
+                    discord.TextStyle.paragraph,
+                    False,
+                    1000,
+                    None,
+                ),
+            ],
+            self.apply_rules,
+        )
+
+    @discord.ui.button(
+        label="extra rules",
+        style=discord.ButtonStyle.primary,
+        row=0,
+    )
+    async def extra_rules_button(
+        self, interaction: discord.Interaction, button
+    ):
+        await self.show_modal(
+            interaction,
+            "extra rules",
+            [
+                (
+                    "dying",
+                    "dying/multiplayer rule",
+                    self.data["extra_rule_dying"],
+                    discord.TextStyle.paragraph,
+                    False,
+                    4000,
+                    None,
+                ),
+                (
+                    "other",
+                    "other extra rules",
+                    self.data["extra_rules_other"],
+                    discord.TextStyle.paragraph,
+                    False,
+                    4000,
+                    None,
+                ),
+            ],
+            self.apply_extra_rules,
+        )
+
+    @discord.ui.button(
+        label="proof instructions",
+        style=discord.ButtonStyle.primary,
+        row=0,
+    )
+    async def proofs_button(
+        self, interaction: discord.Interaction, button
+    ):
+        await self.show_modal(
+            interaction,
+            "proof instructions",
+            [
+                (
+                    "singleplayer",
+                    "singleplayer proof",
+                    self.data["how_to_prove_singleplayer"],
+                    discord.TextStyle.paragraph,
+                    True,
+                    4000,
+                    None,
+                ),
+                (
+                    "multiplayer",
+                    "multiplayer proof",
+                    self.data["how_to_prove_multiplayer"],
+                    discord.TextStyle.paragraph,
+                    True,
+                    4000,
+                    None,
+                ),
+            ],
+            self.apply_proofs,
+        )
+
+    @discord.ui.button(
+        label="special notice",
+        style=discord.ButtonStyle.primary,
+        row=0,
+    )
+    async def availability_button(
+        self, interaction: discord.Interaction, button
+    ):
+        await self.show_modal(
+            interaction,
+            "special notice",
+            [
+                (
+                    "notice",
+                    "special notice",
+                    self.data["special_notice"],
+                    discord.TextStyle.paragraph,
+                    False,
+                    4000,
+                    None,
+                )
+            ],
+            self.apply_availability,
+        )
+
+    @discord.ui.button(
+        label="upgrade of",
+        style=discord.ButtonStyle.primary,
+        row=1,
+    )
+    async def upgrade_button(
+        self, interaction: discord.Interaction, button
+    ):
+        parent_id = self.data.get("upgrade_of_id")
+        parent = (
+            Challenges.get(parent_id) if parent_id is not None else None
+        )
+        default = parent["name"] if parent is not None else ""
+
+        await self.show_modal(
+            interaction,
+            "upgrade parent",
+            [
+                (
+                    "upgrade",
+                    "parent challenge name (blank = none)",
+                    default,
+                    discord.TextStyle.short,
+                    False,
+                    200,
+                    "exact challenge name",
+                )
+            ],
+            self.apply_upgrade,
+        )
+
+    @discord.ui.button(
+        label="save", style=discord.ButtonStyle.success, row=2
+    )
+    async def save_button(self, interaction: discord.Interaction, button):
+        await interaction.response.defer()
+
+        try:
+            with database.controller.db_cursor() as cur:
+                values = self.database_values()
+
+                if self.challenge_id is None:
+                    fields = dict(values)
+                    name = fields.pop("name")
+                    description = fields.pop("description")
+                    points = fields.pop("points")
+                    challenge_type = fields.pop("challenge_type")
+
+                    self.challenge_id = Challenges.create(
+                        name,
+                        description,
+                        points,
+                        challenge_type,
+                        cur=cur,
+                        **fields,
+                    )
+                else:
+                    updated = Challenges.update(
+                        self.challenge_id,
+                        cur=cur,
+                        **values,
+                    )
+                    if not updated:
+                        raise ValueError(
+                            "the challenge no longer exists in the database"
+                        )
+        except (ValueError, SQLiteIntegrityError) as error:
+            return await interaction.followup.send(
+                f"could not save the challenge: {error}",
+                ephemeral=True,
+            )
+
+        self.data["id"] = self.challenge_id
+        self.finish()
+        await self.refresh(
+            f"saved successfully as challenge id `{self.challenge_id}`"
+        )
+
+    @discord.ui.button(
+        label="cancel", style=discord.ButtonStyle.danger, row=2
+    )
+    async def cancel_button(
+        self, interaction: discord.Interaction, button
+    ):
+        await interaction.response.defer()
+        self.finish()
+        await self.refresh("edit cancelled; no database changes were saved")
+
+############################################################################################################################
+
+
+
+
 
 
 
@@ -1237,7 +1975,7 @@ class ChallengesCog(commands.Cog):
             ChallengeCompletionsTemp.mark_first(user_id, challenge_id)
 
         challenge_count = sum(len(ids) for ids in created_by_plan)
-        link_summary = " Channel links were saved." if link_channels else " No channel links were changed."
+        link_summary = " channel links were saved" if link_channels else " no channel links were changed"
 
         return await ctx.send(
             f"imported **{challenge_count}** challenges from **{len(plans)}** channels. Imported **{added}** new role completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded. Marked **{len(first_victor_work)}** first-victor records." + link_summary)
