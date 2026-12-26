@@ -162,7 +162,7 @@ def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
     point_label = "pt" if display_points == 1 else "pts"
     line = f"-# {icon} {display_points}{point_label} **{name}**"
 
-    inherited_challenges = Challenges.get_direct_parents(challenge["id"])
+    inherited_challenges = Challenges.get_direct_children(challenge["id"])
     if inherited_challenges:
         labels = [challenge_role_label(guild, inherited) for inherited in inherited_challenges]
         line += f" 〃 inherits {', '.join(labels)}"

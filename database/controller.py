@@ -459,7 +459,7 @@ class Challenges:
             choices[category].append(challenge)
 
         return choices
-    
+
     @staticmethod
     def get_test_challenges(*, cur: sqlite3.Cursor | None = None) -> list[dict]:
         """Return every test challenge, including unobtainable ones."""
@@ -530,6 +530,20 @@ class Challenges:
             WHERE relation.child_id = ?
             ORDER BY parent.points DESC, parent.name COLLATE NOCASE, parent.id
             """, (challenge_id,), cur)
+        return [dict(row) for row in rows]
+
+    @staticmethod
+    def get_direct_children(challenge_id: int, *, cur: sqlite3.Cursor | None = None) -> list[dict]:
+        rows = do_cmd_fetchall(
+            """
+            SELECT child.* FROM challenge_relations AS relation
+            JOIN challenges AS child ON child.id = relation.child_id
+            WHERE relation.parent_id = ?
+            ORDER BY child.points DESC, child.name COLLATE NOCASE, child.id
+            """,
+            (challenge_id,),
+            cur,
+        )
         return [dict(row) for row in rows]
 
 
