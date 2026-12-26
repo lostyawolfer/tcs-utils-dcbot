@@ -650,9 +650,7 @@ async def on_verification_message(message: discord.Message):
 
 
 @bot.listen("on_message_edit")
-async def on_verification_message_edit(
-    before: discord.Message, after: discord.Message
-):
+async def on_verification_message_edit(before: discord.Message, after: discord.Message):
     if after.author.bot or not after.guild:
         return
     tid = after.channel.id
@@ -1233,7 +1231,11 @@ class VerificationView(View):
         return bool(vr and vr in member.roles)
 
     async def _on_verify(self, interaction: discord.Interaction):
-        state = _get_state(interaction.channel_id)
+        try:
+            state = _get_state(interaction.channel_id)
+        except KeyError:
+            await interaction.response.send_message('# <:restricted:1506885994396385350> WARNING\nTHREAD IS BROKEN!\nNO STATE SEEMS TO BE SAVED FOR THIS THREAD.\nPLEASE REPOST! THANK YOU!')
+            return
         if state.get("state") in ("reported", "manual", "rejected"):
             if state.get("state") == "rejected":
                 await interaction.response.send_message(
