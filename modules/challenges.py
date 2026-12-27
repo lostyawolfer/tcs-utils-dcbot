@@ -507,7 +507,6 @@ def _format_upgrades_messages(guild: discord.Guild, base_challenge: dict, upgrad
 
         later_lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
 
-    star_lines.append("** **")
     later_message = "\n".join(later_lines) if later_lines else "** **"
 
     return ["\n".join(header_lines), "\n".join(star_lines), later_message]
