@@ -783,7 +783,7 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
         final_ids = expected_ids + [None] * (6 - len(expected_ids))
         Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, final_ids)))
         return "updated"
-    
+
 
 async def sync_all_linked_challenges(bot: commands.Bot) -> dict[str, int]:
     results = {"posted": 0, "updated": 0, "failed": 0}
@@ -796,7 +796,8 @@ async def sync_all_linked_challenges(bot: commands.Bot) -> dict[str, int]:
             status = await sync_linked_challenge(bot, challenge)
         except Exception:
             results["failed"] += 1
-            print("failed to sync linked challenge %s (%s)", challenge.get("name"), challenge.get("id"))
+            print("failed to sync linked challenge", challenge.get("name"), challenge.get("id"))
+            raise
         else:
             results[status] = results.get(status, 0) + 1
 
