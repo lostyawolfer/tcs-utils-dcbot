@@ -296,6 +296,8 @@ class Challenges:
             "linked_channel_message_id_2",
             "linked_channel_message_id_3",
             "linked_channel_message_id_4",
+            "linked_channel_message_id_5",
+            "linked_channel_message_id_6",
             "name",
             "description",
             "points",
