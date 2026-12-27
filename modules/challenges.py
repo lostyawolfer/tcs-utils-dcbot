@@ -554,7 +554,12 @@ def _format_proof_message(guild: discord.Guild, challenges: list[dict]) -> str:
     return "\n".join(lines)
 
 def _format_special_notice_message(guild: discord.Guild, challenges: list[dict]) -> str:
-    notices = [challenge.get("special_notice") for challenge in challenges]
+    notices = []
+    for challenge in challenges:
+        notice = challenge.get("special_notice")
+        if notice is not None:
+            notice = notice.replace(r"\n", "\n")
+            notices.append(notice)
 
     if all(notice is None for notice in notices):
         return "** **"

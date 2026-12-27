@@ -20,12 +20,13 @@ from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.3.1'
+VERSION = 'v6.3.1-1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 2
 -# {VERSION}
 - testing something very very interesting
+- fixed special notice display
 """
 
 
