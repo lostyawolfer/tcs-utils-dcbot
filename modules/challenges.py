@@ -493,15 +493,17 @@ def _format_upgrades_messages(guild: discord.Guild, base_challenge: dict, upgrad
         if depth == 1:
             star_lines.append("-# <:star_completion:1453452694592159925> ***STAR UPGRADE***")
             star_lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
+            later_lines.append("** **")
             continue
 
-        if later_lines:
-            later_lines.append("** **")
-
         if depth == 2:
+            later_lines.append("-# ** **")
             later_lines.append("-# <:star_pure_completion:1453452636618752214> ***ULTIMATE UPGRADE***")
+            later_lines.append("** **")
         else:
+            later_lines.append("-# ** **")
             later_lines.append("-# <:leaderboard_top_1:1469760932950573117> ***WHAT THE FUCK IS THIS SHIT UPGRADE***")
+            later_lines.append("** **")
 
         later_lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
 
