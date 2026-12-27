@@ -946,52 +946,46 @@ async def _resolve_legacy_base(entry: _ImportedChallenge, guild: discord.Guild, 
 
 async def _parse_completion_targets(ctx: commands.Context, query: str, args: tuple[str, ...]) -> list[tuple[int, dict]]:
     tokens = (query, *args)
-    usage = "usage: `<challenge> <members...>` or `<member> <challenges...>`"
+    usage = "usage: `<member> <challenges...>` or `<challenge> <members...>`"
 
-    if "-" not in tokens:
+    if len(tokens) < 2:
         raise ValueError(usage)
 
-    separator = tokens.index("-")
-    left_tokens = tokens[:separator]
-    right_tokens = tokens[separator + 1 :]
+    first, *remaining = tokens
 
-    if not left_tokens or not right_tokens:
-        raise ValueError(usage)
+    # member challenges...
+    try:
+        member = await commands.MemberConverter().convert(ctx, first)
+    except commands.MemberNotFound:
+        member = None
 
-    left = " ".join(left_tokens).strip()
-    challenge = challenges.find_challenge(ctx.guild, left)
-
-    # challenge - members...
-    if challenge is not None:
+    if member is not None:
         targets = []
 
-        for arg in right_tokens:
-            try:
-                member = await commands.MemberConverter().convert(ctx, arg)
-            except commands.MemberNotFound:
-                raise ValueError(f"couldn't find member: `{arg}`") from None
-
+        for arg in remaining:
+            challenge = challenges.find_challenge(ctx.guild, arg)
+            if challenge is None:
+                raise ValueError(f"challenge not found: `{arg}`")
             targets.append((member.id, challenge))
 
         return targets
 
-    # member - challenges...
-    try:
-        member = await commands.MemberConverter().convert(ctx, left)
-    except commands.MemberNotFound:
-        raise ValueError(f"could not find a challenge or member matching `{left}`") from None
+    # challenge members...
+    challenge = challenges.find_challenge(ctx.guild, first)
+    if challenge is None:
+        raise ValueError(f"could not find a member or challenge matching `{first}`")
 
     targets = []
 
-    for arg in right_tokens:
-        challenge = challenges.find_challenge(ctx.guild, arg)
-        if challenge is None:
-            raise ValueError(f"challenge not found: `{arg}`")
+    for arg in remaining:
+        try:
+            member = await commands.MemberConverter().convert(ctx, arg)
+        except commands.MemberNotFound:
+            raise ValueError(f"couldn't find member: `{arg}`") from None
 
         targets.append((member.id, challenge))
 
     return targets
-
 
 
 
@@ -2124,6 +2118,57 @@ class ChallengesCog(commands.Cog):
             f"ignored **{ignored_upgrades}** upgrade relations and "
             f"**{ignored_non_challenges}** non-challenge relations"
         )
+
+    @commands.command(aliases=["clear_completions", "clear_victors"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def clear_challenge_victors(self, ctx: commands.Context, *, query: str):
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        with controller.db_cursor() as cur:
+            victor_ids = ChallengeCompletionsTemp.get_for_challenge(challenge["id"], cur=cur)
+
+            for user_id in victor_ids:
+                ChallengeCompletionsTemp.remove(user_id, challenge["id"], cur=cur)
+
+        if not victor_ids:
+            return await ctx.send(f"**{challenge['name']}** has no recorded victors.", allowed_mentions=discord.AllowedMentions.none())
+
+        lines = [f"cleared **{len(victor_ids)}** victors from **{challenge['name']}**:", *(f"- <@{user_id}>" for user_id in victor_ids)]
+        message = ""
+
+        for line in lines:
+            if message and len(message) + len(line) + 1 > 1900:
+                await ctx.send(message, allowed_mentions=discord.AllowedMentions.none())
+                message = line
+            else:
+                message = f"{message}\n{line}" if message else line
+
+        return await ctx.send(message, allowed_mentions=discord.AllowedMentions.none())
+
+    @commands.command(aliases=["change_points", "ch_points"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def set_points(self, ctx: commands.Context, query: str, points: int):
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        previous_points = challenge["points"]
+        if not Challenges.update(challenge["id"], points=points):
+            return await ctx.send("the challenge no longer exists in the database")
+
+        sync_note = ""
+        if challenge.get("linked_channel_id") is not None:
+            try:
+                await challenges.sync_linked_challenge(self.bot, {**challenge, "points": points})
+                sync_note = " The linked channel was synchronized."
+            except (ValueError, discord.DiscordException) as error:
+                sync_note = f" The points were saved, but the linked channel could not be synchronized: {error}"
+
+        return await ctx.send(f"changed **{challenge['name']}** from **{previous_points}** to **{points}** points.{sync_note}", allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot: commands.Bot):
