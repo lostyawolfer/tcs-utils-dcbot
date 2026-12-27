@@ -690,7 +690,16 @@ def format_single_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
 
 async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
     challenge_id = challenge["id"]
-    lock = _linked_sync_locks.setdefault(challenge_id, asyncio.Lock())
+    challenge = Challenges.get(challenge_id)
+    if challenge is None:
+        raise ValueError(f"challenge id {challenge_id} no longer exists")
+
+    initial_channel_id = challenge.get("linked_channel_id")
+    if initial_channel_id is None:
+        return "unlinked"
+
+    lock = _linked_sync_locks.setdefault(initial_channel_id, asyncio.Lock())
+
 
     async with lock:
         # Never rely on message IDs from a potentially stale function argument.
@@ -701,6 +710,8 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
         channel_id = challenge.get("linked_channel_id")
         if channel_id is None:
             return "unlinked"
+        if channel_id != initial_channel_id:
+            return await sync_linked_challenge(bot, challenge)
 
         if bot.user is None:
             raise RuntimeError("the bot user is not available yet")
@@ -712,6 +723,13 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
         if not isinstance(channel, discord.TextChannel):
             raise ValueError(f"linked channel {channel_id} is not an accessible text channel")
 
+        linked_challenges = [candidate for candidate in Challenges.get_all() if candidate.get("linked_channel_id") == channel_id]
+
+        def save_message_ids(message_ids: list[int | None]) -> None:
+            values = dict(zip(_LINKED_MESSAGE_COLUMNS, message_ids))
+            for linked_challenge in linked_challenges:
+                Challenges.update(linked_challenge["id"], **values)
+
         contents = format_challenge(channel.guild, challenge)
         if not 1 <= len(contents) <= 6:
             raise ValueError(f"{challenge['name']!r} formatted into {len(contents)} messages; expected between 1 and 6")
@@ -720,7 +738,11 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
         if oversized:
             raise ValueError(f"cannot sync {challenge['name']!r}; message(s) {', '.join(map(str, oversized))} exceed Discord's 4000-character limit")
 
-        stored_ids = [challenge.get(column) for column in _LINKED_MESSAGE_COLUMNS]
+        stored_id_sets = [[linked_challenge.get(column) for column in _LINKED_MESSAGE_COLUMNS] for linked_challenge in linked_challenges]
+        stored_ids = max(stored_id_sets, key=lambda ids: max((message_id or 0 for message_id in ids), default=0), default=[None] * 6)
+
+        save_message_ids(stored_ids)
+
         expected_ids = stored_ids[:len(contents)]
         tracked_ids = [message_id for message_id in stored_ids if message_id is not None]
         fetched: dict[int, discord.Message] = {}
@@ -760,7 +782,7 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
                 new_ids[index] = message.id
 
                 # Save after every post so an interrupted sync can recover.
-                Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, new_ids)))
+                save_message_ids(new_ids)
 
             return "posted"
 
@@ -781,16 +803,20 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
                     pass
 
         final_ids = expected_ids + [None] * (6 - len(expected_ids))
-        Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, final_ids)))
+        save_message_ids(final_ids)
         return "updated"
 
 
 async def sync_all_linked_challenges(bot: commands.Bot) -> dict[str, int]:
     results = {"posted": 0, "updated": 0, "failed": 0}
+    synced_channel_ids: set[int] = set()
 
     for challenge in Challenges.get_all():
-        if challenge.get("linked_channel_id") is None:
+        channel_id = challenge.get("linked_channel_id")
+        if channel_id is None or channel_id in synced_channel_ids:
             continue
+
+        synced_channel_ids.add(channel_id)
 
         try:
             status = await sync_linked_challenge(bot, challenge)
