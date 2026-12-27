@@ -142,6 +142,8 @@ def create_db():
                 linked_channel_message_id_2 INTEGER,
                 linked_channel_message_id_3 INTEGER,
                 linked_channel_message_id_4 INTEGER,
+                linked_channel_message_id_5 INTEGER,
+                linked_channel_message_id_6 INTEGER,
 
                 name TEXT NOT NULL UNIQUE CHECK (length(name) <= 26),
                 description TEXT NOT NULL,

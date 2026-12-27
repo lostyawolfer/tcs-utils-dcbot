@@ -68,7 +68,7 @@ RNG_NAMES = {
 }
 
 
-_LINKED_MESSAGE_COLUMNS = [f"linked_channel_message_id_{index}" for index in range(1, 5)]
+_LINKED_MESSAGE_COLUMNS = [f"linked_channel_message_id_{index}" for index in range(1, 7)]
 _linked_sync_locks: dict[int, asyncio.Lock] = {}
 
 
@@ -144,6 +144,39 @@ def _format_rule_overrides(guild: discord.Guild, challenge: dict, base_challenge
     return "".join(parts)
 
 
+def _inherited_challenges(challenge: dict) -> list[dict]:
+    inherited_challenges: list[dict] = []
+    visited_branch_ids: set[int] = set()
+    seen_inheritance_ids: set[int] = set()
+    current = challenge
+
+    while True:
+        current_id = current["id"]
+        if current_id in visited_branch_ids:
+            raise ValueError("a cycle was detected in the upgrade links")
+
+        visited_branch_ids.add(current_id)
+
+        for inherited in Challenges.get_direct_children(current_id):
+            if inherited["id"] in seen_inheritance_ids:
+                continue
+
+            seen_inheritance_ids.add(inherited["id"])
+            inherited_challenges.append(inherited)
+
+        parent_id = current.get("upgrade_of_id")
+        if parent_id is None:
+            break
+
+        parent = Challenges.get(parent_id)
+        if parent is None:
+            raise ValueError(f"challenge {current['name']!r} links to missing challenge id `{parent_id}`")
+
+        current = parent
+
+    return inherited_challenges
+
+
 def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
     challenge_type = challenge["challenge_type"]
     display_points: int | str = challenge["points"]
@@ -162,10 +195,10 @@ def _format_difficulty(guild: discord.Guild, challenge: dict) -> str:
     point_label = "pt" if display_points == 1 else "pts"
     line = f"-# {icon} {display_points}{point_label} **{name}**"
 
-    inherited_challenges = Challenges.get_direct_children(challenge["id"])
+    inherited_challenges = _inherited_challenges(challenge)
     if inherited_challenges:
         labels = [challenge_role_label(guild, inherited) for inherited in inherited_challenges]
-        line += f" 〃 inherits {', '.join(labels)}"
+        line += f" 〃 inherits {' '.join(labels)}"
 
     return line
 
@@ -307,7 +340,7 @@ def _format_legacy_badge_messages(guild: discord.Guild, challenge: dict) -> list
     else:
         hall_lines.append("**no owners are recorded for this legacy badge.**")
 
-    hall_lines.append("-# ** **")
+    hall_lines.append("** **")
 
     history = challenge["how_to_prove_singleplayer"].replace(r"\n", "\n").strip()
     history_lines = ["-# ** **", "# 📚 history of this badge"]
@@ -431,32 +464,52 @@ def _format_challenge_message(guild: discord.Guild, challenge: dict, *, upgrade_
         lines.append(f"-# 🎉 ***no** {completion_label} yet!*")
     return "\n".join(lines)
 
-def _format_upgrades_message(guild: discord.Guild, base_challenge: dict, upgrades: list[tuple[dict, int]], legacy_badges: list[dict]) -> str:
-    lines = ["-# ** **", "## **        ** ⬆️ upgrades"]
+
+def _format_upgrades_messages(guild: discord.Guild, base_challenge: dict, upgrades: list[tuple[dict, int]], legacy_badges: list[dict]) -> list[str]:
+    header_lines = ["-# ** **", "## **        ** ⬆️ upgrades"]
+
+    def legacy_badge_label(legacy: dict) -> str:
+        channel_id = legacy.get("linked_channel_id")
+        channel = guild.get_channel(channel_id) if channel_id is not None else None
+        return channel.mention if channel is not None else legacy["name"]
 
     if len(legacy_badges) == 1:
-        lines.append(f"-# *this challenge has a legacy badge: {legacy_badges[0]['name']}*")
+        header_lines.append(f"-# *this challenge has a legacy badge: **{legacy_badge_label(legacy_badges[0])}***")
     elif legacy_badges:
-        names = ", ".join(legacy["name"] for legacy in legacy_badges)
-        lines.append(f"-# *this challenge has legacy badges: {names}*")
+        labels = " ".join(legacy_badge_label(legacy) for legacy in legacy_badges)
+        header_lines.append(f"-# *this challenge has legacy badges: {labels}*")
 
-    if not upgrades and not legacy_badges:
-        lines.append("### *this challenge doesn't have any upgrades!*")
+    if not upgrades:
+        if not legacy_badges:
+            header_lines.append("### *this challenge doesn't have any upgrades!*")
 
-    lines.append("-# ** **")
+        header_lines.append("** **")
+        return ["\n".join(header_lines), "** **", "** **"]
+
+    star_lines = ["-# ** **"]
+    later_lines: list[str] = []
 
     for upgrade, depth in upgrades:
         if depth == 1:
-            lines.append("-# <:star_completion:1453452694592159925> ***STAR UPGRADE***")
-        elif depth == 2:
-            lines.append("** **")
-            lines.append("-# <:star_pure_completion:1453452636618752214> ***ULTIMATE UPGRADE***")
-        else:
-            lines.append("** **")
-            lines.append("-# <:leaderboard_top_1:1469760932950573117> ***WHAT THE FUCK IS THIS SHIT UPGRADE***")
-        lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
+            star_lines.append("-# <:star_completion:1453452694592159925> ***STAR UPGRADE***")
+            star_lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
+            continue
 
-    return "\n".join(lines)
+        if later_lines:
+            later_lines.append("** **")
+
+        if depth == 2:
+            later_lines.append("-# <:star_pure_completion:1453452636618752214> ***ULTIMATE UPGRADE***")
+        else:
+            later_lines.append("-# <:leaderboard_top_1:1469760932950573117> ***WHAT THE FUCK IS THIS SHIT UPGRADE***")
+
+        later_lines.append(_format_challenge_message(guild, upgrade, upgrade_depth=depth, base_challenge=base_challenge))
+
+    star_lines.append("** **")
+    later_message = "\n".join(later_lines) if later_lines else "** **"
+
+    return ["\n".join(header_lines), "\n".join(star_lines), later_message]
+
 
 def _find_challenge_role(guild: discord.Guild, challenge: dict) -> discord.Role | None:
     role_pattern = rf"{re.escape(challenge['name'])}\s*/\+?\d+/💠?"
@@ -503,7 +556,7 @@ def _format_special_notice_message(guild: discord.Guild, challenges: list[dict])
     notices = [challenge.get("special_notice") for challenge in challenges]
 
     if all(notice is None for notice in notices):
-        return "-# ** **"
+        return "** **"
 
     lines = ["-# ** **", "# -----------------------------", "-# ** **"]
     first_notice = notices[0]
@@ -618,8 +671,9 @@ def format_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
 
     root, upgrades, legacy_badges = _get_challenge_branch(challenge)
     branch = [root, *(upgrade for upgrade, _ in upgrades)]
+    upgrade_messages = _format_upgrades_messages(guild, root, upgrades, legacy_badges)
 
-    return [_format_challenge_message(guild, root), _format_upgrades_message(guild, root, upgrades, legacy_badges), _format_proof_message(guild, branch), _format_special_notice_message(guild, branch)]
+    return [_format_challenge_message(guild, root), *upgrade_messages, _format_proof_message(guild, branch), _format_special_notice_message(guild, branch)]
 
 
 def format_single_challenge(guild: discord.Guild, challenge: dict) -> list[str]:
@@ -659,8 +713,8 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
             raise ValueError(f"linked channel {channel_id} is not an accessible text channel")
 
         contents = format_challenge(channel.guild, challenge)
-        if not 1 <= len(contents) <= 4:
-            raise ValueError(f"{challenge['name']!r} formatted into {len(contents)} messages; expected between 1 and 4")
+        if not 1 <= len(contents) <= 6:
+            raise ValueError(f"{challenge['name']!r} formatted into {len(contents)} messages; expected between 1 and 6")
 
         oversized = [index for index, content in enumerate(contents, start=1) if len(content) > 4000]
         if oversized:
@@ -686,42 +740,29 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
 
             fetched[message_id] = message
 
-
         async def repost() -> str:
             # Collect before deleting so iteration over channel history is not affected
             # by deletion. Only messages authored by this bot are included.
-            owned_messages = [
-                message
-                async for message in channel.history(limit=None, oldest_first=True)
-                if message.author.id == bot.user.id
-            ]
+            owned_messages = [message async for message in channel.history(limit=None, oldest_first=True) if message.author.id == bot.user.id]
 
             for message in owned_messages:
                 try:
                     await message.delete()
                 except discord.NotFound:
-                    print(f'{message.id} in {message.channel.name} not found for deletion')
-                    pass
+                    print(f"{message.id} in {message.channel.name} not found for deletion")
 
             # Permission or API errors intentionally propagate: do not post replacements
             # if old messages could not be removed.
-            new_ids = [None, None, None, None]
+            new_ids = [None, None, None, None, None, None]
 
             for index, content in enumerate(contents):
-                message = await channel.send(
-                    content,
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
+                message = await channel.send(content, allowed_mentions=discord.AllowedMentions.none())
                 new_ids[index] = message.id
 
                 # Save after every post so an interrupted sync can recover.
-                Challenges.update(
-                    challenge_id,
-                    **dict(zip(_LINKED_MESSAGE_COLUMNS, new_ids)),
-                )
+                Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, new_ids)))
 
             return "posted"
-
 
         if missing:
             return await repost()
@@ -739,10 +780,10 @@ async def sync_linked_challenge(bot: commands.Bot, challenge: dict) -> str:
                 except discord.NotFound:
                     pass
 
-        final_ids = expected_ids + [None] * (4 - len(expected_ids))
+        final_ids = expected_ids + [None] * (6 - len(expected_ids))
         Challenges.update(challenge_id, **dict(zip(_LINKED_MESSAGE_COLUMNS, final_ids)))
         return "updated"
-
+    
 
 async def sync_all_linked_challenges(bot: commands.Bot) -> dict[str, int]:
     results = {"posted": 0, "updated": 0, "failed": 0}
