@@ -20,13 +20,12 @@ from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.3.0'
+VERSION = 'v6.3.1'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 2
 -# {VERSION}
-- no more need for completion roles! everything relies on the database now :D (that was way harder to do than it sounds)
-- also bot now maintains the challenge info channels on its own instead of it being manual 
+- testing something very very interesting
 """
 
 

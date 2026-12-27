@@ -9,6 +9,7 @@ from database import controller
 from database.controller import Challenges, ChallengeCompletionsTemp, Members
 from dataclasses import dataclass
 from discord.ext import commands
+from .points import format_number, get_regression_ranked_leaderboard, stat_checker
 from modules import challenges, general
 from modules.challenges import RNG_NAMES
 from modules.completions import add_completion, remove_completion, sync_all_milestones
@@ -2169,6 +2170,52 @@ class ChallengesCog(commands.Cog):
                 sync_note = f" The points were saved, but the linked channel could not be synchronized: {error}"
 
         return await ctx.send(f"changed **{challenge['name']}** from **{previous_points}** to **{points}** points.{sync_note}", allowed_mentions=discord.AllowedMentions.none())
+
+
+    @commands.command(aliases=["pts_regression"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def debug_points_regression(self, ctx: commands.Context, member: discord.Member = None):
+        await stat_checker(ctx, member, point_regression=True)
+
+
+    @commands.command(aliases=["leaderboard_regression", "lb_regression"])
+    @general.has_perms("owner")
+    @general.try_bot_perms
+    async def debug_leaderboard_regression(self, ctx: commands.Context):
+        ranked_leaderboard = get_regression_ranked_leaderboard(ctx.guild)
+        lines = [
+            "# __LEADERBOARD WITH POINT REGRESSION__",
+            "",
+        ]
+
+        if ranked_leaderboard:
+            for rank, points, members in ranked_leaderboard:
+                for member in members:
+                    lines.append(f"**#{rank}** {member.mention} — **`{format_number(points)} pts`**")
+        else:
+            lines.append("*no ranked members*")
+
+        pages = []
+        current_page = ""
+
+        for line in lines:
+            candidate = f"{current_page}\n{line}" if current_page else line
+
+            if current_page and len(candidate) > 1900:
+                pages.append(current_page)
+                current_page = line
+            else:
+                current_page = candidate
+
+        if current_page:
+            pages.append(current_page)
+
+        for index, page in enumerate(pages):
+            if index == 0:
+                await ctx.reply(page, allowed_mentions=discord.AllowedMentions.none(), mention_author=False)
+            else:
+                await ctx.send(page, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot: commands.Bot):

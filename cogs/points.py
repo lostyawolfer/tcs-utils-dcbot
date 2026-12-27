@@ -96,16 +96,40 @@ BADGES_PER_ROW = 9
 EMBED_DESCRIPTION_LIMIT = 4096
 
 
-async def stat_checker(ctx, member: discord.Member = None):
+def get_regression_ranked_leaderboard(guild: discord.Guild) -> list[tuple[int, int, list[discord.Member]]]:
+    points_by_user = ChallengeCompletionsTemp.get_user_points_with_regression_bulk()
+    entries = [(member, points_by_user[member.id]) for member in guild.members if not member.bot and points_by_user.get(member.id, 0) > 0]
+    entries.sort(key=lambda entry: (-entry[1], entry[0].id))
+
+    leaderboard = []
+
+    for index, (member, points) in enumerate(entries, start=1):
+        if leaderboard and leaderboard[-1][1] == points:
+            leaderboard[-1][2].append(member)
+        else:
+            leaderboard.append((index, points, [member]))
+
+    return leaderboard
+
+
+
+async def stat_checker(ctx, member: discord.Member = None, *, point_regression: bool = False):
     if not member:
         member = ctx.author
 
     completed_challenges = ChallengeCompletionsTemp.get_for_user(member.id)
-    total_points = ChallengeCompletionsTemp.get_user_points(member.id)
+
+    if point_regression:
+        total_points = ChallengeCompletionsTemp.get_user_points_with_regression(member.id)
+        ranked_leaderboard = get_regression_ranked_leaderboard(ctx.guild)
+    else:
+        total_points = ChallengeCompletionsTemp.get_user_points(member.id)
+        ranked_leaderboard = get_ranked_leaderboard(ctx.guild)
+
     worn_challenge = get_worn_challenge(member, completed_challenges)
 
     position_info = "*unranked*"
-    for rank, _, members in get_ranked_leaderboard(ctx.guild):
+    for rank, _, members in ranked_leaderboard:
         if member in members:
             position_info = f"**#{rank}**"
             break
@@ -117,6 +141,10 @@ async def stat_checker(ctx, member: discord.Member = None):
         title += " " + str(get_challenge_emoji(member.guild, worn_challenge["name"], worn_challenge["points"]))
 
     response_lines = [title]
+
+    if point_regression:
+        response_lines.append("-# USING POINT REGRESSION")
+
     first_appearance_at = Members.get_first_appearance_at(member.id)
 
     if first_appearance_at is not None:
