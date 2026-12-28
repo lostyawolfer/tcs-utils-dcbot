@@ -13,7 +13,7 @@ from discord.ext import commands
 from modules.points import LB_EMOJI
 from .points import format_number, get_regression_ranked_leaderboard, stat_checker
 from modules import challenges, general
-from modules.challenges import RNG_NAMES
+from modules.challenges import RNG_NAMES, sync_linked_challenge
 from modules.completions import add_completion, remove_completion, sync_all_milestones
 from sqlite3 import IntegrityError as SQLiteIntegrityError
 
@@ -1827,10 +1827,13 @@ class ChallengesCog(commands.Cog):
         added = 0
 
         for member_id, challenge in targets:
-            if await add_completion(self.bot, ctx.guild, member_id, challenge):
+            if await add_completion(self.bot, ctx.guild, member_id, challenge, update_channel=False):
                 added += 1
 
-        return await ctx.send(f"done, added **{added}** completions; **{len(targets) - added}** were already recorded")
+        await ctx.send(f"done, added **{added}** completions; **{len(targets) - added}** were already recorded")
+        for target in targets:
+            await sync_linked_challenge(self.bot, target[1])
+        return None
 
     @commands.command()
     @general.has_perms("owner")
@@ -1842,9 +1845,12 @@ class ChallengesCog(commands.Cog):
             return await ctx.send(str(error))
 
         for member_id, challenge in targets:
-            await remove_completion(self.bot, ctx.guild, member_id, challenge)
+            await remove_completion(self.bot, ctx.guild, member_id, challenge, update_channel=False)
 
-        return await ctx.send(f"done, rejected **{len(targets)}** completions")
+        await ctx.send(f"done, rejected **{len(targets)}** completions")
+        for target in targets:
+            await sync_linked_challenge(self.bot, target[1])
+        return None
 
     @commands.command()
     @general.has_perms("owner")

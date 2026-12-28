@@ -70,7 +70,7 @@ async def _sync_challenge_channel(bot, challenge: dict) -> None:
         log.exception("could not sync linked channel for challenge %s", challenge["id"])
 
 
-async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
+async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, challenge: dict, *, update_channel = True) -> bool:
     added_ids = ChallengeCompletionsTemp.add(user_id, challenge["id"])
 
     if not added_ids:
@@ -111,12 +111,13 @@ async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, 
     if member is not None:
         await sync_member_milestones(member, announce=True)
 
-    for added_challenge in added_challenges:
-        await _sync_challenge_channel(bot, added_challenge)
+    if update_channel:
+        for added_challenge in added_challenges:
+            await _sync_challenge_channel(bot, added_challenge)
 
     return True
 
-async def remove_completion(bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
+async def remove_completion(bot, guild: discord.Guild, user_id: int, challenge: dict, *, update_channel = True) -> bool:
     if not ChallengeCompletionsTemp.remove(user_id, challenge["id"]):
         return False
 
@@ -136,5 +137,5 @@ async def remove_completion(bot, guild: discord.Guild, user_id: int, challenge: 
     if member is not None:
         await sync_member_milestones(member)
 
-    await _sync_challenge_channel(bot, challenge)
+    if update_channel: await _sync_challenge_channel(bot, challenge)
     return True
