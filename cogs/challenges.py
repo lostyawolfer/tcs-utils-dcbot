@@ -9,6 +9,8 @@ from database import controller
 from database.controller import Challenges, ChallengeCompletionsTemp, Members
 from dataclasses import dataclass
 from discord.ext import commands
+
+from modules.points import LB_EMOJI
 from .points import format_number, get_regression_ranked_leaderboard, stat_checker
 from modules import challenges, general
 from modules.challenges import RNG_NAMES
@@ -1408,7 +1410,7 @@ class _ChallengeEditorView(discord.ui.View):
         self.add_item(_ChallengeEditorSelect(self, "rng_type", "rng type", rng_choices, row=3))
         self.add_item(_ChallengeEditorSelect(self, "is_unobtainable", "availability", availability_choices, row=4))
 
-    @discord.ui.button(label="basic information", style=discord.ButtonStyle.primary, row=0)
+    @discord.ui.button(label="basic information", style=discord.ButtonStyle.secondary, row=0)
     async def basic_button(self, interaction: discord.Interaction, button):
         await self.show_modal(
             interaction,
@@ -1456,7 +1458,7 @@ class _ChallengeEditorView(discord.ui.View):
 
     @discord.ui.button(
         label="rules & rng",
-        style=discord.ButtonStyle.primary,
+        style=discord.ButtonStyle.secondary,
         row=0,
     )
     async def rules_button(self, interaction: discord.Interaction, button):
@@ -1506,7 +1508,7 @@ class _ChallengeEditorView(discord.ui.View):
 
     @discord.ui.button(
         label="extra rules",
-        style=discord.ButtonStyle.primary,
+        style=discord.ButtonStyle.secondary,
         row=0,
     )
     async def extra_rules_button(
@@ -1540,7 +1542,7 @@ class _ChallengeEditorView(discord.ui.View):
 
     @discord.ui.button(
         label="proof instructions",
-        style=discord.ButtonStyle.primary,
+        style=discord.ButtonStyle.secondary,
         row=0,
     )
     async def proofs_button(
@@ -1574,7 +1576,7 @@ class _ChallengeEditorView(discord.ui.View):
 
     @discord.ui.button(
         label="special notice",
-        style=discord.ButtonStyle.primary,
+        style=discord.ButtonStyle.secondary,
         row=1,
     )
     async def availability_button(
@@ -1599,7 +1601,7 @@ class _ChallengeEditorView(discord.ui.View):
 
     @discord.ui.button(
         label="upgrade of",
-        style=discord.ButtonStyle.primary,
+        style=discord.ButtonStyle.secondary,
         row=1,
     )
     async def upgrade_button(
@@ -1755,88 +1757,6 @@ class ChallengesCog(commands.Cog):
             await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
 
 
-    @commands.command(aliases=["import", "chi"])
-    @general.has_perms("owner")
-    @general.try_bot_perms
-    async def import_challenge(self, ctx: commands.Context, channel: discord.TextChannel, challenge_type: str = "auto"):
-        requested_type = challenge_type.casefold()
-        supported_types = {"auto", "official", "custom", "joke", "legacy"}
-        if requested_type not in supported_types:
-            return await ctx.send("challenge type must be `auto`, `official`, `custom`, `joke`, or `legacy`")
-        if channel.guild.id != ctx.guild.id:
-            return await ctx.send("that channel is not in this server")
-
-        try:
-            messages = [message async for message in channel.history(limit=5, oldest_first=True)]
-        except (discord.Forbidden, discord.HTTPException) as error:
-            return await ctx.send(f"could not read that channel: {error}")
-
-        if not messages:
-            return await ctx.send(f"{channel.mention} is empty")
-        if len(messages) == 5:
-            return await ctx.send(f"found 5 or more messages in {channel.mention}; expected at most 4")
-
-        contents = [message.content for message in messages]
-        kind = _detect_challenge_channel_kind(contents)
-
-        if requested_type == "auto":
-            imported_type = "custom" if kind == "standard" else kind
-        elif kind == "standard" and requested_type in {"official", "custom"}:
-            imported_type = requested_type
-        elif requested_type == kind:
-            imported_type = requested_type
-        else:
-            return await ctx.send(f"that channel looks like a {kind} channel, not a {requested_type} channel")
-
-        if kind == "standard" and len(messages) != 4:
-            return await ctx.send(f"expected exactly 4 messages in {channel.mention}, but found {len(messages)}")
-        if kind == "joke" and not 2 <= len(messages) <= 4:
-            return await ctx.send("a joke badge channel needs a badge message, a proof message, and optionally a requirements message")
-        if kind == "legacy" and len(messages) != 3:
-            return await ctx.send(f"expected exactly 3 messages in {channel.mention}, but found {len(messages)}")
-
-        try:
-            if kind == "joke":
-                entries = _parse_joke_badge_channel(messages)
-            elif kind == "legacy":
-                entries = _parse_legacy_badge_channel(messages)
-            else:
-                entries = _parse_challenge_channel(messages)
-
-            for entry in entries:
-                if kind == "legacy":
-                    await _resolve_legacy_base(entry, ctx.guild)
-        except ValueError as error:
-            return await ctx.send(f"import failed: {error}")
-
-        type_ids = {"official": 1, "custom": 2, "joke": 0, "legacy": -1}
-
-        try:
-            with database.controller.db_cursor() as cur:
-                for entry in entries:
-                    name = entry.fields["name"]
-                    if Challenges.get_by_name(name, cur=cur) is not None:
-                        raise ValueError(f"a challenge named {name!r} already exists")
-
-                created_ids = []
-
-                for entry in entries:
-                    fields = dict(entry.fields)
-                    name = fields.pop("name")
-                    description = fields.pop("description")
-                    points = fields.pop("points")
-
-                    if entry.parent_index is not None:
-                        fields["upgrade_of_id"] = created_ids[entry.parent_index]
-
-                    challenge_id = Challenges.create(name, description, points, type_ids[imported_type], cur=cur, **fields)
-                    created_ids.append(challenge_id)
-        except (ValueError, SQLiteIntegrityError) as error:
-            return await ctx.send(f"import failed; nothing was saved: {error}")
-
-        summary = "\n".join(f"- `{challenge_id}` {entry.fields['name']}" for challenge_id, entry in zip(created_ids, entries, strict=True))
-        return await ctx.send(f"imported {len(created_ids)} challenges from {channel.mention} as **{imported_type}**:\n{summary}", allowed_mentions=discord.AllowedMentions.none())
-
     @commands.command(aliases=["ch1", "chs", "1ch"])
     @general.has_perms("owner")
     @general.try_bot_perms
@@ -1854,100 +1774,6 @@ class ChallengesCog(commands.Cog):
 
         for content in messages: await ctx.send(content, allowed_mentions=discord.AllowedMentions.none())
         return None
-
-    @commands.command()
-    @general.has_perms("owner")
-    @general.try_bot_perms
-    async def import_completions(self, ctx: commands.Context):
-        with database.controller.db_cursor() as cur:
-            added, already_recorded, matched_role_count = _import_role_completions(ctx.guild, cur)
-
-        await ctx.send(f"imported **{added}** new completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded")
-
-    @commands.command()
-    @general.has_perms("owner")
-    @general.try_bot_perms
-    async def import_all(self, ctx: commands.Context, option: str = ""):
-        option = option.casefold()
-        if option not in {"", "with_channels"}:
-            return await ctx.send("usage: `.import_all [with_channels]`")
-
-        link_channels = option == "with_channels"
-
-        try:
-            plans, message_cache = await _build_import_all_plans(ctx.guild)
-
-            seen_names: dict[str, str] = {}
-            for plan in plans:
-                for entry in plan.entries:
-                    name = entry.fields["name"]
-                    folded_name = name.casefold()
-                    if folded_name in seen_names:
-                        raise ValueError(f"duplicate challenge name {name!r}; it conflicts with {seen_names[folded_name]!r}")
-                    seen_names[folded_name] = name
-        except ValueError as error:
-            return await ctx.send(f"import failed; nothing was saved: {error}")
-
-        type_ids = {"official": 1, "custom": 2, "joke": 0, "legacy": -1}
-        created_by_plan: list[list[int]] = []
-        created_name_to_id: dict[str, int] = {}
-        base_overrides: dict[str, dict] = {}
-        first_victor_work: set[tuple[int, int]] = set()
-
-        try:
-            with database.controller.db_cursor() as cur:
-                for plan in plans:
-                    created_ids: list[int] = []
-
-                    for entry in plan.entries:
-                        name = entry.fields["name"]
-
-                        if Challenges.get_by_name(name, cur=cur) is not None:
-                            raise ValueError(f"a challenge named {name!r} already exists")
-
-                        if plan.imported_type == "legacy":
-                            await _resolve_legacy_base(entry, ctx.guild, message_cache=message_cache, base_overrides=base_overrides)
-
-                        fields = dict(entry.fields)
-                        name = fields.pop("name")
-                        description = fields.pop("description")
-                        points = fields.pop("points")
-
-                        if entry.parent_index is not None:
-                            fields["upgrade_of_id"] = created_ids[entry.parent_index]
-
-                        if link_channels:
-                            fields["linked_channel_id"] = plan.channel.id
-
-                        challenge_id = Challenges.create(name, description, points, type_ids[plan.imported_type], cur=cur, **fields)
-                        created_ids.append(challenge_id)
-                        created_name_to_id[name.casefold()] = challenge_id
-
-                        if plan.imported_type in {"official", "custom"} and entry.parent_index is None:
-                            base_overrides[name.casefold()] = {"id": challenge_id, "challenge_type": type_ids[plan.imported_type], "upgrade_of_id": fields.get("upgrade_of_id")}
-
-                    created_by_plan.append(created_ids)
-
-                added, already_recorded, matched_role_count = _import_role_completions(ctx.guild, cur, extra_challenges=created_name_to_id)
-
-                # Ensure first victors have completion rows even if their current roles were removed before this import.
-                for plan, created_ids in zip(plans, created_by_plan, strict=True):
-                    for challenge_id, victor_ids in zip(created_ids, plan.first_victor_ids, strict=True):
-                        for user_id in victor_ids:
-                            ChallengeCompletionsTemp.add(user_id, challenge_id, cur=cur)
-                            first_victor_work.add((user_id, challenge_id))
-
-        except (ValueError, SQLiteIntegrityError) as error:
-            return await ctx.send(f"import failed; nothing was saved: {error}")
-
-        for user_id, challenge_id in sorted(first_victor_work):
-            ChallengeCompletionsTemp.mark_first(user_id, challenge_id)
-
-        challenge_count = sum(len(ids) for ids in created_by_plan)
-        link_summary = " channel links were saved" if link_channels else " no channel links were changed"
-
-        return await ctx.send(
-            f"imported **{challenge_count}** challenges from **{len(plans)}** channels. Imported **{added}** new role completions from {matched_role_count} known challenge roles; {already_recorded} were already recorded. Marked **{len(first_victor_work)}** first-victor records." + link_summary)
 
     @commands.command(aliases=["relink_challenge", "link_ch"])
     @general.has_perms("owner")
@@ -2028,15 +1854,21 @@ class ChallengesCog(commands.Cog):
         if challenge is None:
             return await ctx.send("challenge not found")
 
+        await ctx.message.add_reaction('🕔')
         await challenges.sync_linked_challenge(self.bot, challenge)
-        return await ctx.send('done')
+        await ctx.message.remove_reaction('🕔')
+        await ctx.message.add_reaction('✅')
+        return await ctx.message.reply('done')
 
     @commands.command()
     @general.has_perms("owner")
     @general.try_bot_perms
     async def sync_all(self, ctx: commands.Context):
+        await ctx.message.add_reaction('🕔')
         await challenges.sync_all_linked_challenges(self.bot)
-        return await ctx.send('done')
+        await ctx.message.remove_reaction('🕔', ctx.guild.get_member(self.bot.user.id))
+        await ctx.message.add_reaction('✅')
+        return await ctx.message.reply('done')
 
     @commands.command()
     @general.has_perms("owner")
@@ -2045,80 +1877,6 @@ class ChallengesCog(commands.Cog):
         added = ChallengeCompletionsTemp.ensure_all_implied()
         return await ctx.send(f'done, added {added}')
 
-    @commands.command(aliases=["import_relations", "import_inheritances"])
-    @general.has_perms("owner")
-    @general.try_bot_perms
-    async def import_role_relations(self, ctx: commands.Context, channel: discord.TextChannel):
-        """Import challenge inheritance from a role-relations channel."""
-        if channel.guild.id != ctx.guild.id:
-            return await ctx.send("that channel is not in this server")
-
-        try:
-            role_pairs = [
-                pair
-                async for message in channel.history(limit=None, oldest_first=True)
-                for pair in _parse_role_relation_mentions(message.content)
-            ]
-        except (discord.Forbidden, discord.HTTPException) as error:
-            return await ctx.send(f"could not read that channel: {error}")
-
-        with database.controller.db_cursor() as cur:
-            challenges_by_name = {challenge["name"].casefold(): challenge for challenge in Challenges.get_all(cur=cur)}
-            challenges_by_id = {challenge["id"]: challenge for challenge in challenges_by_name.values()}
-            challenge_id_by_role: dict[int, int | None] = {}
-
-            for role_id in {role_id for pair in role_pairs for role_id in pair}:
-                role = ctx.guild.get_role(role_id)
-                if role is None:
-                    return await ctx.send(
-                        f"import failed; nothing was saved: could not find role `{role_id}`"
-                    )
-
-                role_info = _parse_challenge_role(role)
-                if role_info is None:
-                    # The relations channel may also contain unrelated roles.
-                    challenge_id_by_role[role_id] = None
-                    continue
-
-                challenge = challenges_by_name.get(role_info["name"].casefold())
-                if challenge is None:
-                    return await ctx.send(
-                        f"import failed; nothing was saved: role `{role.name}` "
-                        "does not match a challenge in the database",
-                        allowed_mentions=discord.AllowedMentions.none(),
-                    )
-
-                challenge_id_by_role[role_id] = challenge["id"]
-
-            relations: set[tuple[int, int]] = set()
-            ignored_upgrades = 0
-            ignored_non_challenges = 0
-
-            for parent_role_id, child_role_id in role_pairs:
-                parent_id = challenge_id_by_role[parent_role_id]
-                child_id = challenge_id_by_role[child_role_id]
-
-                if parent_id is None or child_id is None:
-                    ignored_non_challenges += 1
-                    continue
-
-                if parent_id == child_id:
-                    continue
-
-                parent = challenges_by_id[parent_id]
-                if parent.get("upgrade_of_id") == child_id:
-                    ignored_upgrades += 1
-                    continue
-
-                relations.add((parent_id, child_id))
-
-            Challenges.replace_relations(relations, cur=cur)
-
-        return await ctx.send(
-            f"imported **{len(relations)}** challenge relations from {channel.mention}; "
-            f"ignored **{ignored_upgrades}** upgrade relations and "
-            f"**{ignored_non_challenges}** non-challenge relations"
-        )
 
     @commands.command(aliases=["clear_completions", "clear_victors"])
     @general.has_perms("owner")
@@ -2161,15 +1919,10 @@ class ChallengesCog(commands.Cog):
         if not Challenges.update(challenge["id"], points=points):
             return await ctx.send("the challenge no longer exists in the database")
 
-        sync_note = ""
-        if challenge.get("linked_channel_id") is not None:
-            try:
-                await challenges.sync_linked_challenge(self.bot, {**challenge, "points": points})
-                sync_note = " The linked channel was synchronized."
-            except (ValueError, discord.DiscordException) as error:
-                sync_note = f" The points were saved, but the linked channel could not be synchronized: {error}"
+        await ctx.send(f"changed **{challenge['name']}** from `{previous_points}` to `{points}` points", allowed_mentions=discord.AllowedMentions.none())
 
-        return await ctx.send(f"changed **{challenge['name']}** from **{previous_points}** to **{points}** points.{sync_note}", allowed_mentions=discord.AllowedMentions.none())
+        await challenges.sync_linked_challenge(self.bot, {**challenge, "points": points})
+        return
 
 
     @commands.command(aliases=["pts_regression"])
@@ -2184,38 +1937,48 @@ class ChallengesCog(commands.Cog):
     @general.try_bot_perms
     async def debug_leaderboard_regression(self, ctx: commands.Context):
         ranked_leaderboard = get_regression_ranked_leaderboard(ctx.guild)
-        lines = [
-            "# __LEADERBOARD WITH POINT REGRESSION__",
-            "",
-        ]
+        lines = ["# __**THE LEADERBOARD**__ (w/ regression)", "\n-# ** **"]
 
-        if ranked_leaderboard:
-            for rank, points, members in ranked_leaderboard:
-                for member in members:
-                    lines.append(f"**#{rank}** {member.mention} — **`{format_number(points)} pts`**")
-        else:
-            lines.append("*no ranked members*")
 
-        pages = []
-        current_page = ""
+        for rank_idx, (actual_rank, points, members) in enumerate(ranked_leaderboard):
+            if rank_idx >= 15:
+                break
+            members.sort(key=lambda m: m.display_name.lower())
+            member_mentions = " ".join(member.mention for member in members)
 
-        for line in lines:
-            candidate = f"{current_page}\n{line}" if current_page else line
+            display_rank = rank_idx + 1
+            emoji = LB_EMOJI.get(display_rank, "")
 
-            if current_page and len(candidate) > 1900:
-                pages.append(current_page)
-                current_page = line
+            if display_rank == 1:
+                lines.append(f"# {emoji} `{points:3} pts` {member_mentions}")
+            elif display_rank == 2:
+                lines.append(f"## {emoji} `{points:3} pts` {member_mentions}")
+            elif display_rank == 3:
+                lines.append(f"### {emoji} `{points:3} pts` {member_mentions}")
+            elif display_rank <= 10:
+                lines.append(f"{display_rank}. `{points:3} pts` {member_mentions}")
             else:
-                current_page = candidate
+                lines.append(f"-# {display_rank}. **    **`{points:3} pts` {member_mentions}")
 
-        if current_page:
-            pages.append(current_page)
+        if len(lines) <= 2:
+            lines.append("no one on the leaderboard yet!")
+            await ctx.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
 
-        for index, page in enumerate(pages):
-            if index == 0:
-                await ctx.reply(page, allowed_mentions=discord.AllowedMentions.none(), mention_author=False)
-            else:
-                await ctx.send(page, allowed_mentions=discord.AllowedMentions.none())
+
+    @commands.command(aliases=["v"])
+    @general.try_bot_perms
+    async def victors(self, ctx: commands.Context, *, query: str):
+        challenge = challenges.find_challenge(ctx.guild, query)
+        if challenge is None:
+            return await ctx.send("challenge not found")
+
+        victor_ids = ChallengeCompletionsTemp.get_for_challenge(challenge["id"])
+        if not victor_ids:
+            return await ctx.send(f"# __**{challenge['name']}**__ victors\n*no victors yet!*", allowed_mentions=discord.AllowedMentions.none())
+
+        prefix = "-# " if len(victor_ids) > 20 else ""
+        mentions = " ".join(f"<@{user_id}>" for user_id in victor_ids)
+        return await ctx.send(f"# __**{challenge['name']}**__ victors *({len(victor_ids)})*\n{prefix}{mentions}", allowed_mentions=discord.AllowedMentions.none())
 
 
 async def setup(bot: commands.Bot):

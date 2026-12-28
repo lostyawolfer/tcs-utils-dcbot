@@ -87,8 +87,6 @@ async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, 
     announcement_lines = []
 
     for added_challenge in added_challenges:
-        await _sync_challenge_channel(bot, added_challenge)
-
         icon = get_challenge_emoji(guild, added_challenge["name"], added_challenge["points"])
         announcement = "completed" if added_challenge["challenge_type"] == 1 else "completed"
         announcement_lines.append(f"{icon} {mention} {announcement} **{added_challenge['name']}** ({added_challenge['points']} pts)")
@@ -113,13 +111,14 @@ async def add_completion(bot: commands.Bot, guild: discord.Guild, user_id: int, 
     if member is not None:
         await sync_member_milestones(member, announce=True)
 
+    for added_challenge in added_challenges:
+        await _sync_challenge_channel(bot, added_challenge)
+
     return True
 
 async def remove_completion(bot, guild: discord.Guild, user_id: int, challenge: dict) -> bool:
     if not ChallengeCompletionsTemp.remove(user_id, challenge["id"]):
         return False
-
-    await _sync_challenge_channel(bot, challenge)
 
     mention = f"<@{user_id}>"
     custom = "" if challenge["challenge_type"] == 1 else "(custom challenge) "
@@ -137,4 +136,5 @@ async def remove_completion(bot, guild: discord.Guild, user_id: int, challenge: 
     if member is not None:
         await sync_member_milestones(member)
 
+    await _sync_challenge_channel(bot, challenge)
     return True

@@ -20,13 +20,17 @@ from modules.challenges import sync_all_linked_challenges
 
 log = logging.getLogger(__name__)
 
-VERSION = 'v6.3.1-1'
+VERSION = 'v6.3.2'
 
 CHANGELOG = f"""
 # ROAD TO TCS+ part 1 | step 2
 -# {VERSION}
 - testing something very very interesting
-- fixed special notice display
+- random qol owner fixes 
+  - bot doesnt take a billion years to add a completion anymore
+  - bot now reacts to stuff that takes a bunch of time so i know its not ignoring me and actually doing something
+- added .victors <challenge> command (alias: .v)
+  - <challenge> can be anything: if you know the challenge id (how do you know that?) you can use it, you can say the challenge name (capitalization ignored), you can ping the challenge role - all works
 """
 
 
