@@ -1968,7 +1968,8 @@ class ChallengesCog(commands.Cog):
 
         if len(lines) <= 2:
             lines.append("no one on the leaderboard yet!")
-            await ctx.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
+
+        await ctx.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
 
 
     @commands.command(aliases=["v"])
