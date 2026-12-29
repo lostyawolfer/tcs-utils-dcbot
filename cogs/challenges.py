@@ -1788,10 +1788,10 @@ class ChallengesCog(commands.Cog):
 
         previous_channel_id = challenge.get("linked_channel_id")
         Challenges.update(challenge["id"], linked_channel_id=channel.id)
-        try:
-            await challenges.sync_linked_challenge(self.bot, {**challenge, "linked_channel_id": channel.id})
-        except (ValueError, discord.DiscordException) as error:
-            return await ctx.send(f"saved the channel link, but could not sync the messages: {error}")
+        await ctx.message.add_reaction('🕔')
+        await challenges.sync_linked_challenge(self.bot, challenge)
+        await ctx.message.remove_reaction('🕔', ctx.guild.get_member(self.bot.user.id))
+        await ctx.message.add_reaction('✅')
 
         action = "relinked" if previous_channel_id is not None else "linked"
         previous = f" (previously <#{previous_channel_id}>)" if previous_channel_id is not None else ""
@@ -1862,7 +1862,7 @@ class ChallengesCog(commands.Cog):
 
         await ctx.message.add_reaction('🕔')
         await challenges.sync_linked_challenge(self.bot, challenge)
-        await ctx.message.remove_reaction('🕔')
+        await ctx.message.remove_reaction('🕔', ctx.guild.get_member(self.bot.user.id))
         await ctx.message.add_reaction('✅')
         return await ctx.message.reply('done')
 
@@ -1899,7 +1899,7 @@ class ChallengesCog(commands.Cog):
                 ChallengeCompletionsTemp.remove(user_id, challenge["id"], cur=cur)
 
         if not victor_ids:
-            return await ctx.send(f"**{challenge['name']}** has no recorded victors.", allowed_mentions=discord.AllowedMentions.none())
+            return await ctx.send(f"**{challenge['name']}** has no recorded victors", allowed_mentions=discord.AllowedMentions.none())
 
         lines = [f"cleared **{len(victor_ids)}** victors from **{challenge['name']}**:", *(f"- <@{user_id}>" for user_id in victor_ids)]
         message = ""
